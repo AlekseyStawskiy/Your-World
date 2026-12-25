@@ -9,9 +9,10 @@
 .top{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.card{background:var(--card);border-radius:12px;padding:10px;margin:6px 0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 button{background:var(--btn);color:var(--bt);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
-button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.7}
+button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.75}
 .tabs{display:flex;gap:6px}.tabs button{flex:1;background:var(--card);color:var(--tx)}.tabs button.on{background:var(--btn);color:var(--bt)}
 #log{font-size:12px;opacity:.8;max-height:90px;overflow:auto}
+canvas{border-radius:14px;margin:6px auto 0;display:block;touch-action:manipulation}
 </style></head><body>
 <div class="top">
 <div class="card">💰 <b id="money"></b><br><small id="inc"></small></div>
@@ -19,61 +20,65 @@ button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.7}
 <div class="card">🌾 Зерно: <b id="grain"></b></div>
 <div class="card">📦 Товары: <b id="goods"></b></div>
 </div>
-<div class="tabs"><button data-t="build" class="on">Здания</button><button data-t="market">Рынок</button><button data-t="bank">Банк</button></div>
+<div class="tabs"><button data-t="map" class="on">Карта</button><button data-t="market">Рынок</button><button data-t="bank">Банк</button></div>
+<canvas id="map"></canvas>
 <div id="view"></div>
 <h3>События</h3><div class="card" id="log"></div>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
-const OFFLINE_CAP=12*3600, KEY='magnate_v1';
-const B={
- farm:{n:'Ферма',d:'+1.0 зерна/с',cost:50,g:1.15,upkeep:0.2},
- factory:{n:'Фабрика',d:'1 зерно → 1 товар, до 0.8/с',cost:200,g:1.18,upkeep:1},
- house:{n:'Жильё',d:'+10 жителей',cost:120,g:1.14,upkeep:0}
+const OFFLINE_CAP=12*3600,KEY='magnate_v3',G=6,MAXL=5;
+const T={
+ field:{n:'Поле',i:'🌾',base:50,d:l=>`+${l} зерна/с`},
+ factory:{n:'Завод',i:'🏭',base:200,d:l=>`до ${(0.8*l).toFixed(1)} товара/с из зерна`},
+ house:{n:'Дом',i:'🏠',base:120,d:l=>`+${10*l} жителей`}
 };
-const def=()=>({t:Date.now(),money:100,grain:0,goods:0,debt:0,b:{farm:1,factory:0,house:1},
- price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]});
-let S=JSON.parse(localStorage.getItem(KEY)||'null')||def();
+const UP={field:0.2,factory:1,house:0};
+const WATER=new Set([0*G+5,1*G+5,0*G+4]);
+const def=()=>{const g=Array(G*G).fill(null);g[3*G+2]={t:'field',l:1};g[2*G+3]={t:'house',l:1};
+ return{t:Date.now(),money:100,grain:0,goods:0,debt:0,grid:g,price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]}};
+let S;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}S=S||def();
+let sel=-1,tab='map';
 function rng(){S.rnd=(S.rnd*1664525+1013904223)>>>0;return S.rnd/4294967296}
-const cost=k=>Math.ceil(B[k].cost*Math.pow(B[k].g,S.b[k]));
-const pop=()=>10+S.b.house*10;
-const happy=()=>Math.max(0,Math.min(1,1.2-S.tax*3-Math.max(0,pop()-S.b.farm*12)/200));
+const tot=t=>S.grid.reduce((a,c)=>a+(c&&c.t==t?c.l:0),0);
+const cnt=t=>S.grid.filter(c=>c&&c.t==t).length;
+const buildCost=t=>Math.ceil(T[t].base*Math.pow(1.12,cnt(t)));
+const upCost=c=>Math.ceil(T[c.t].base*Math.pow(1.7,c.l));
+const pop=()=>10+tot('house')*10;
+const happy=()=>Math.max(0,Math.min(1,1.2-S.tax*3-Math.max(0,pop()-tot('field')*12)/200));
 function log(m){S.log.unshift(new Date().toLocaleTimeString()+' '+m);S.log=S.log.slice(0,30)}
+function netRate(){return pop()*S.tax*happy()*0.5-(tot('field')*UP.field+tot('factory')*UP.factory)}
 function step(dt){
- S.grain+=S.b.farm*1.0*dt;
- const cap=Math.min(S.b.factory*0.8*dt,S.grain);S.grain-=cap;S.goods+=cap;
- const tax=pop()*S.tax*happy()*0.5*dt;
- const up=(S.b.farm*B.farm.upkeep+S.b.factory*B.factory.upkeep)*dt;
- const int=S.debt*0.0000008*dt*60;
- S.money+=tax-up;S.debt+=int;
+ S.grain+=tot('field')*dt;
+ const c=Math.min(tot('factory')*0.8*dt,S.grain);S.grain-=c;S.goods+=c;
+ S.money+=netRate()*dt;S.debt+=S.debt*0.0000008*dt*60;
 }
 function priceTick(){
  for(const k of ['grain','goods']){const base=k=='grain'?2:8;
   S.price[k]+=(base-S.price[k])*0.15+(rng()-0.5)*base*0.2;S.price[k]=Math.max(base*0.4,Math.min(base*2.5,S.price[k]))}
- if(rng()<0.04){const k=rng()<.5?'grain':'goods';S.price[k]*=1.4;log('Бум спроса: цена на '+(k=='grain'?'зерно':'товары')+' выросла')}
+ if(rng()<0.04){const k=rng()<.5?'grain':'goods';S.price[k]*=1.4;log('Бум спроса: '+(k=='grain'?'зерно':'товары')+' дорожает')}
 }
-function simulate(sec){
- let left=Math.min(sec,OFFLINE_CAP);const before=S.money;
- while(left>0){const d=Math.min(60,left);step(d);priceTick();left-=d}
- return S.money-before;
-}
-function sync(){
- const sec=(Date.now()-S.t)/1000;
+function simulate(sec){let left=Math.min(sec,OFFLINE_CAP);const b=S.money;
+ while(left>0){const d=Math.min(60,left);step(d);priceTick();left-=d}return S.money-b}
+function sync(){const sec=(Date.now()-S.t)/1000;
  if(sec>5){const g=simulate(sec);if(sec>60)log('Вас не было '+Math.round(sec/60)+' мин. Баланс: '+(g>=0?'+':'')+g.toFixed(0))}
- S.t=Date.now();
-}
+ S.t=Date.now()}
 const f=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(0);
-let tab='build';
+const $=id=>document.getElementById(id);
 function render(){
- document.getElementById('money').textContent=f(S.money);
- document.getElementById('pop').textContent=pop();
- document.getElementById('happy').textContent='Довольство '+Math.round(happy()*100)+'%';
- document.getElementById('grain').textContent=f(S.grain);
- document.getElementById('goods').textContent=f(S.goods);
- const net=pop()*S.tax*happy()*0.5-(S.b.farm*B.farm.upkeep+S.b.factory*B.factory.upkeep);
- document.getElementById('inc').textContent='Чистый доход '+net.toFixed(2)+'/с'+(S.debt>0?' · долг '+f(S.debt):'');
+ $('money').textContent=f(S.money);$('pop').textContent=pop();
+ $('happy').textContent='Довольство '+Math.round(happy()*100)+'%';
+ $('grain').textContent=f(S.grain);$('goods').textContent=f(S.goods);
+ $('inc').textContent='Чистый доход '+netRate().toFixed(2)+'/с'+(S.debt>0?' · долг '+f(S.debt):'');
+ $('map').style.display=tab=='map'?'block':'none';
  let h='';
- if(tab=='build'){
-  for(const k in B){h+=`<div class="card row"><div><b>${B[k].n}</b> ×${S.b[k]}<br><small>${B[k].d}</small></div><button data-b="${k}" ${S.money<cost(k)?'disabled':''}>${f(cost(k))}</button></div>`}
+ if(tab=='map'){
+  if(sel<0)h='<div class="card"><small>Нажмите на клетку: пустую, чтобы построить, или со зданием, чтобы улучшить.</small></div>';
+  else if(WATER.has(sel))h='<div class="card"><small>Это пруд, здесь строить нельзя.</small></div>';
+  else{const c=S.grid[sel];
+   if(!c){h='<div class="card"><b>Пустая клетка</b></div>';
+    for(const k in T){const p=buildCost(k);h+=`<div class="card row"><div>${T[k].i} <b>${T[k].n}</b><br><small>${T[k].d(1)}</small></div><button data-b="${k}" ${S.money<p?'disabled':''}>${f(p)}</button></div>`}}
+   else{const p=upCost(c);const max=c.l>=MAXL;
+    h=`<div class="card row"><div>${T[c.t].i} <b>${T[c.t].n}</b> · уровень ${c.l}/${MAXL}<br><small>Сейчас: ${T[c.t].d(c.l)}${max?'':'<br>Дальше: '+T[c.t].d(c.l+1)}</small></div><button data-up="1" ${max||S.money<p?'disabled':''}>${max?'MAX':'⬆ '+f(p)}</button></div>`;}}
   h+=`<div class="card"><div class="row"><span>Налог: <b>${Math.round(S.tax*100)}%</b></span><span><button data-tx="-0.02">−</button> <button data-tx="0.02">+</button></span></div><small>Высокий налог снижает довольство и доход.</small></div>`;
  }
  if(tab=='market'){
@@ -82,26 +87,134 @@ function render(){
   h+='<small>Каждая продажа снижает цену. Продавайте на пике.</small>';
  }
  if(tab=='bank'){
-  h+=`<div class="card"><div class="row"><span>Долг: <b>${f(S.debt)}</b><br><small>≈ 4.8% в час</small></span><span><button data-l="1000">Взять 1K</button> <button data-r="1">Погасить</button></span></div></div>`;
-  h+=`<small>Кредит ускоряет рост, но проценты растут сами по себе.</small>`;
+  h=`<div class="card"><div class="row"><span>Долг: <b>${f(S.debt)}</b><br><small>≈ 4.8% в час</small></span><span><button data-l="1000">Взять 1K</button> <button data-r="1">Погасить</button></span></div></div><small>Кредит ускоряет рост, но проценты растут сами по себе.</small>`;
  }
- document.getElementById('view').innerHTML=h;
- document.getElementById('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('');
+ $('view').innerHTML=h;
+ $('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('');
 }
+
+/* ===== изометрическая графика ===== */
+const cv=$('map'),ctx=cv.getContext('2d');
+let W=300,H=300,tw=50,th=25,oy=60;
+function fit(){
+ W=Math.min(cv.parentElement.clientWidth-20,500);tw=W/G;th=tw/2;oy=tw*1.5;
+ H=Math.ceil(oy+G*th+tw*0.3);const d=window.devicePixelRatio||1;
+ cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0);
+}
+fit();window.addEventListener('resize',fit);
+const P=(i,j,u,v)=>[W/2+(i-j)*tw/2+(u-v)*tw/2, oy+(i+j)*th/2+(u+v)*th/2];
+function sh(hex,k){const n=parseInt(hex.slice(1),16);let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+ r=Math.min(255,r*k)|0;g=Math.min(255,g*k)|0;b=Math.min(255,b*k)|0;return`rgb(${r},${g},${b})`}
+function poly(pts,fill,stroke){ctx.beginPath();pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
+ ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
+function box(i,j,u,v,s,h,col){
+ const a=P(i,j,u-s/2,v-s/2),r=P(i,j,u+s/2,v-s/2),b=P(i,j,u+s/2,v+s/2),l=P(i,j,u-s/2,v+s/2);
+ const up=p=>[p[0],p[1]-h];
+ poly([l,b,up(b),up(l)],sh(col,0.82),'rgba(0,0,0,.12)');
+ poly([b,r,up(r),up(b)],sh(col,0.65),'rgba(0,0,0,.12)');
+ poly([up(a),up(r),up(b),up(l)],sh(col,1.08),'rgba(0,0,0,.1)');
+ return{a,r,b,l,up};
+}
+function quadOn(A,B,s0,s1,t0,t1,h,col){
+ const L=(s,t)=>[A[0]+(B[0]-A[0])*s,A[1]+(B[1]-A[1])*s-t*h];
+ poly([L(s0,t0),L(s1,t0),L(s1,t1),L(s0,t1)],col);
+}
+function tree(i,j,seed){
+ const u=0.3+((seed*37)%40)/100,v=0.3+((seed*53)%40)/100,c=P(i,j,u,v),s=tw*0.11;
+ ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(c[0],c[1],s*1.2,s*0.55,0,0,7);ctx.fill();
+ ctx.fillStyle='#7a4e2a';ctx.fillRect(c[0]-s*0.18,c[1]-s*1.1,s*0.36,s*1.1);
+ const cols=['#2f8f46','#3aa655','#53bf68'];
+ for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(c[0],c[1]-s*(1.2+k*0.75),s*(1.1-k*0.25),s*0.75,0,0,7);ctx.fillStyle=cols[k];ctx.fill()}
+}
+function drawField(i,j,l,time){
+ const A=P(i,j,0.04,0.04),R=P(i,j,0.96,0.04),B=P(i,j,0.96,0.96),Lf=P(i,j,0.04,0.96);
+ poly([A,R,B,Lf],'#a8743a');
+ const rows=4,gold=l>=3;
+ for(let r=0;r<rows;r++){const v=0.2+r*0.2;
+  const p1=P(i,j,0.1,v),p2=P(i,j,0.9,v);
+  ctx.strokeStyle='#8c5c2c';ctx.lineWidth=tw*0.05;ctx.beginPath();ctx.moveTo(p1[0],p1[1]);ctx.lineTo(p2[0],p2[1]);ctx.stroke();
+  for(let k=0;k<6;k++){const u=0.16+k*0.13,c=P(i,j,u,v),hh=tw*(0.04+l*0.025),sw=Math.sin(time*2+k+r)*1.2;
+   ctx.strokeStyle=gold?'#e3b93a':'#58b13f';ctx.lineWidth=Math.max(1.5,tw*0.04);
+   ctx.beginPath();ctx.moveTo(c[0],c[1]);ctx.lineTo(c[0]+sw,c[1]-hh);ctx.stroke();
+   if(gold){ctx.fillStyle='#f4d35e';ctx.beginPath();ctx.ellipse(c[0]+sw,c[1]-hh,tw*0.035,tw*0.05,0,0,7);ctx.fill()}}
+ }
+}
+function drawHouse(i,j,l){
+ const h=tw*0.08+tw*0.15*l,s=0.56;
+ const b=box(i,j,0.5,0.5,s,h,'#f1e2c0');
+ for(let k=0;k<l;k++){quadOn(b.l,b.b,0.2,0.4,0.2+k*0.8/l*0.9,0.5+k*0.8/l*0.9,h/l*0.6,'#6aa9d8');
+  quadOn(b.b,b.r,0.55,0.75,0.2+k*0.8/l*0.9,0.5+k*0.8/l*0.9,h/l*0.6,'#4f8dbd')}
+ const o=0.68,a=P(i,j,0.5-o/2,0.5-o/2),r=P(i,j,0.5+o/2,0.5-o/2),bb=P(i,j,0.5+o/2,0.5+o/2),ll=P(i,j,0.5-o/2,0.5+o/2);
+ const up=p=>[p[0],p[1]-h],c=P(i,j,0.5,0.5),apex=[c[0],c[1]-h-tw*0.22];
+ poly([up(ll),up(bb),apex],'#b9473a','rgba(0,0,0,.15)');
+ poly([up(bb),up(r),apex],'#d8624d','rgba(0,0,0,.15)');
+ return h+tw*0.22;
+}
+function drawFactory(i,j,l,time){
+ const h=tw*0.14+tw*0.06*l;
+ const m=box(i,j,0.42,0.56,0.6,h,'#8e9bb0');
+ for(let k=0;k<2+Math.min(l,3);k++){const s0=0.1+k*0.17;quadOn(m.l,m.b,s0,s0+0.1,0.35,0.7,h,'#2d3e57')}
+ box(i,j,0.22,0.82,0.22,h*0.6,'#e0903a');
+ const ch=h+tw*0.22,cb=box(i,j,0.82,0.2,0.16,ch,'#b2583f');
+ const top=cb.up(cb.b);
+ for(let k=0;k<4;k++){const ph=(time*0.5+k/4)%1;
+  ctx.beginPath();ctx.arc(top[0]+ph*tw*0.18,top[1]-ph*tw*0.5,tw*(0.04+ph*0.08),0,7);
+  ctx.fillStyle=`rgba(245,245,245,${0.8-ph*0.8})`;ctx.fill()}
+ return ch+tw*0.1;
+}
+function pill(x,y,txt){ctx.font=`bold ${Math.max(9,tw*0.17)}px sans-serif`;const w=ctx.measureText(txt).width+8,hh=tw*0.22;
+ ctx.fillStyle='rgba(20,30,45,.8)';ctx.beginPath();ctx.roundRect?ctx.roundRect(x-w/2,y-hh/2,w,hh,hh/2):ctx.rect(x-w/2,y-hh/2,w,hh);ctx.fill();
+ ctx.fillStyle='#ffd23f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y+0.5)}
+function draw(){
+ const time=performance.now()/1000;
+ const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#8fd3ff');sky.addColorStop(1,'#e9f8ff');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ for(let k=0;k<3;k++){const x=((time*8+k*W/2.2)%(W+160))-80,y=tw*(0.3+k*0.45);ctx.fillStyle='rgba(255,255,255,.75)';
+  for(const [dx,dy,rx] of [[0,0,26],[22,-6,20],[-22,-3,18],[8,5,24]]){ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx*tw/50,rx*0.45*tw/50,0,0,7);ctx.fill()}}
+ const dep=tw*0.2;
+ for(let s=0;s<=2*G-2;s++)for(let i=0;i<G;i++){const j=s-i;if(j<0||j>=G)continue;
+  const idx=i*G+j,t0=P(i,j,0,0),r=P(i,j,1,0),b=P(i,j,1,1),l=P(i,j,0,1);
+  if(j==G-1)poly([l,b,[b[0],b[1]+dep],[l[0],l[1]+dep]],'#8a6238','rgba(0,0,0,.2)');
+  if(i==G-1)poly([b,r,[r[0],r[1]+dep],[b[0],b[1]+dep]],'#6b4a29','rgba(0,0,0,.2)');
+  if(WATER.has(idx)){poly([t0,r,b,l],'#3a9ad9','rgba(255,255,255,.25)');
+   const c=P(i,j,.5,.5);ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.5;
+   for(let k=0;k<2;k++){ctx.beginPath();ctx.ellipse(c[0]+Math.sin(time+k*2+idx)*tw*0.1,c[1]+(k-0.5)*th*0.4,tw*0.12,tw*0.04,0,0,Math.PI);ctx.stroke()}}
+  else{poly([t0,r,b,l],(i+j)%2?'#7ccb55':'#72c14d','rgba(0,0,0,.07)');
+   const c=S.grid[idx];if(c&&c.t=='field')drawField(i,j,c.l,time)}
+ }
+ for(let s=0;s<=2*G-2;s++)for(let i=0;i<G;i++){const j=s-i;if(j<0||j>=G)continue;
+  const idx=i*G+j,c=S.grid[idx];
+  if(WATER.has(idx))continue;
+  if(!c){if((idx*7+3)%5==0)tree(i,j,idx);else if(idx==sel){}continue}
+  if(c.t=='house'){const hh=drawHouse(i,j,c.l);const p=P(i,j,.5,.5);pill(p[0],p[1]-hh-tw*0.12,'Ур.'+c.l)}
+  else if(c.t=='factory'){const hh=drawFactory(i,j,c.l,time);const p=P(i,j,.3,.7);pill(p[0],p[1]-hh*0.2-tw*0.2,'Ур.'+c.l)}
+  else{const p=P(i,j,.5,.5);pill(p[0],p[1]+th*0.05,'Ур.'+c.l)}
+ }
+ if(sel>=0){const i=Math.floor(sel/G),j=sel%G,pulse=0.5+0.5*Math.sin(time*5);
+  const a=P(i,j,0,0),r=P(i,j,1,0),b=P(i,j,1,1),l=P(i,j,0,1);
+  poly([a,r,b,l],`rgba(255,255,255,${0.15+0.15*pulse})`);
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();[a,r,b,l].forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.stroke()}
+}
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();
+ const x=e.clientX-r.left,y=e.clientY-r.top,dx=x-W/2,dy=y-oy;
+ const u=dy/th+dx/tw,v=dy/th-dx/tw,i=Math.floor(u),j=Math.floor(v);
+ sel=(i>=0&&i<G&&j>=0&&j<G)?i*G+j:-1;render()});
 document.addEventListener('click',e=>{
  const t=e.target;
  if(t.dataset.t){tab=t.dataset.t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b==t))}
- if(t.dataset.b){const k=t.dataset.b,c=cost(k);if(S.money>=c){S.money-=c;S.b[k]++}}
+ if(t.dataset.b&&sel>=0&&!S.grid[sel]&&!WATER.has(sel)){const k=t.dataset.b,c=buildCost(k);if(S.money>=c){S.money-=c;S.grid[sel]={t:k,l:1};log('Построено: '+T[k].n)}}
+ if(t.dataset.up&&sel>=0&&S.grid[sel]){const c=S.grid[sel],p=upCost(c);if(c.l<MAXL&&S.money>=p){S.money-=p;c.l++;log(T[c.t].n+' улучшено до ур. '+c.l)}}
  if(t.dataset.tx){S.tax=Math.max(0,Math.min(0.5,S.tax+parseFloat(t.dataset.tx)))}
  if(t.dataset.s){const[k,p]=t.dataset.s.split(':');const q=S[k]*parseFloat(p);
   const avg=S.price[k]*(1-0.5*Math.min(0.5,q/(k=='grain'?500:200)));
-  S.money+=q*avg;S[k]-=q;S.price[k]*=Math.max(0.6,1-q/(k=='grain'?1500:600));log('Продано '+q.toFixed(0)+' '+k+' по '+avg.toFixed(2))}
+  S.money+=q*avg;S[k]-=q;S.price[k]*=Math.max(0.6,1-q/(k=='grain'?1500:600));log('Продано '+q.toFixed(0)+' '+(k=='grain'?'зерна':'товаров')+' по '+avg.toFixed(2))}
  if(t.dataset.l){const a=+t.dataset.l;if(S.debt<20000){S.money+=a;S.debt+=a}}
  if(t.dataset.r){const a=Math.min(S.money,S.debt);S.money-=a;S.debt-=a}
- render();
+ if(t.tagName=='BUTTON')render();
 });
 sync();render();
 let acc=0,last=Date.now();
 setInterval(()=>{const n=Date.now(),d=(n-last)/1000;last=n;step(d);acc+=d;if(acc>=60){acc=0;priceTick()}S.t=n;localStorage.setItem(KEY,JSON.stringify(S));render()},1000);
+setInterval(()=>{if(tab=='map')draw()},60);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();render()}});
 </script></body></html>
