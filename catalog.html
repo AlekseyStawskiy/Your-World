@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Каталог спрайтов</title>
+<style>
+body{margin:0;background:#1d2b36;color:#fff;font:12px sans-serif}
+h2{margin:10px 8px 4px}
+.g{display:flex;flex-wrap:wrap;gap:4px;padding:4px}
+.c{width:96px;background:#2f4558;border-radius:6px;text-align:center;padding:3px}
+canvas{background:#5a8a5a;max-width:90px;height:auto}
+.n{font-size:10px;word-break:break-all}
+</style></head><body>
+<div id="o">Загрузка...</div>
+<script>
+const SHEETS=['cityTiles_sheet','cityDetails_sheet'];
+const out=document.getElementById('o');out.textContent='';
+async function show(sheet){
+ const h=document.createElement('h2');h.textContent=sheet;out.appendChild(h);
+ const g=document.createElement('div');g.className='g';out.appendChild(g);
+ try{
+  const xml=await (await fetch(sheet+'.xml')).text();
+  const doc=new DOMParser().parseFromString(xml,'text/xml');
+  const img=new Image();img.src=sheet+'.png';await img.decode();
+  const nodes=[...doc.getElementsByTagName('*')].filter(n=>n.getAttribute('x')!==null&&n.getAttribute('width')!==null);
+  h.textContent=sheet+' ('+nodes.length+')';
+  for(const n of nodes){
+   const x=+n.getAttribute('x'),y=+n.getAttribute('y'),w=+n.getAttribute('width'),hh=+n.getAttribute('height');
+   const c=document.createElement('canvas');c.width=w;c.height=hh;
+   c.getContext('2d').drawImage(img,x,y,w,hh,0,0,w,hh);
+   const d=document.createElement('div');d.className='c';d.appendChild(c);
+   const t=document.createElement('div');t.className='n';
+   t.textContent=(n.getAttribute('name')||'').replace('.png','')+' '+w+'x'+hh;d.appendChild(t);g.appendChild(d);
+  }
+ }catch(e){h.textContent=sheet+': ошибка '+e.message}
+}
+(async()=>{for(const s of SHEETS)await show(s)})();
+</script></body></html>
