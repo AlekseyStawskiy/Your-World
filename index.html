@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Экономический магнат</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#0f1720);--tx:var(--tg-theme-text-color,#e8eef5);--card:var(--tg-theme-secondary-bg-color,#1a2530);--btn:var(--tg-theme-button-color,#2ea6ff);--bt:var(--tg-theme-button-text-color,#fff)}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:10px;max-width:520px;margin:auto}
+.top{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.card{background:var(--card);border-radius:12px;padding:10px;margin:6px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button{background:var(--btn);color:var(--bt);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
+button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.7}
+.tabs{display:flex;gap:6px}.tabs button{flex:1;background:var(--card);color:var(--tx)}.tabs button.on{background:var(--btn);color:var(--bt)}
+#log{font-size:12px;opacity:.8;max-height:90px;overflow:auto}
+</style></head><body>
+<div class="top">
+<div class="card">💰 <b id="money"></b><br><small id="inc"></small></div>
+<div class="card">👥 <b id="pop"></b><br><small id="happy"></small></div>
+<div class="card">🌾 Зерно: <b id="grain"></b></div>
+<div class="card">📦 Товары: <b id="goods"></b></div>
+</div>
+<div class="tabs"><button data-t="build" class="on">Здания</button><button data-t="market">Рынок</button><button data-t="bank">Банк</button></div>
+<div id="view"></div>
+<h3>События</h3><div class="card" id="log"></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+const OFFLINE_CAP=12*3600, KEY='magnate_v1';
+const B={
+ farm:{n:'Ферма',d:'+1.0 зерна/с',cost:50,g:1.15,upkeep:0.2},
+ factory:{n:'Фабрика',d:'1 зерно → 1 товар, до 0.8/с',cost:200,g:1.18,upkeep:1},
+ house:{n:'Жильё',d:'+10 жителей',cost:120,g:1.14,upkeep:0}
+};
+const def=()=>({t:Date.now(),money:100,grain:0,goods:0,debt:0,b:{farm:1,factory:0,house:1},
+ price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]});
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||def();
+function rng(){S.rnd=(S.rnd*1664525+1013904223)>>>0;return S.rnd/4294967296}
+const cost=k=>Math.ceil(B[k].cost*Math.pow(B[k].g,S.b[k]));
+const pop=()=>10+S.b.house*10;
+const happy=()=>Math.max(0,Math.min(1,1.2-S.tax*3-Math.max(0,pop()-S.b.farm*12)/200));
+function log(m){S.log.unshift(new Date().toLocaleTimeString()+' '+m);S.log=S.log.slice(0,30)}
+function step(dt){
+ S.grain+=S.b.farm*1.0*dt;
+ const cap=Math.min(S.b.factory*0.8*dt,S.grain);S.grain-=cap;S.goods+=cap;
+ const tax=pop()*S.tax*happy()*0.5*dt;
+ const up=(S.b.farm*B.farm.upkeep+S.b.factory*B.factory.upkeep)*dt;
+ const int=S.debt*0.0000008*dt*60;
+ S.money+=tax-up;S.debt+=int;
+}
+function priceTick(){
+ for(const k of ['grain','goods']){const base=k=='grain'?2:8;
+  S.price[k]+=(base-S.price[k])*0.15+(rng()-0.5)*base*0.2;S.price[k]=Math.max(base*0.4,Math.min(base*2.5,S.price[k]))}
+ if(rng()<0.04){const k=rng()<.5?'grain':'goods';S.price[k]*=1.4;log('Бум спроса: цена на '+(k=='grain'?'зерно':'товары')+' выросла')}
+}
+function simulate(sec){
+ let left=Math.min(sec,OFFLINE_CAP);const before=S.money;
+ while(left>0){const d=Math.min(60,left);step(d);priceTick();left-=d}
+ return S.money-before;
+}
+function sync(){
+ const sec=(Date.now()-S.t)/1000;
+ if(sec>5){const g=simulate(sec);if(sec>60)log('Вас не было '+Math.round(sec/60)+' мин. Баланс: '+(g>=0?'+':'')+g.toFixed(0))}
+ S.t=Date.now();
+}
+const f=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(0);
+let tab='build';
+function render(){
+ document.getElementById('money').textContent=f(S.money);
+ document.getElementById('pop').textContent=pop();
+ document.getElementById('happy').textContent='Довольство '+Math.round(happy()*100)+'%';
+ document.getElementById('grain').textContent=f(S.grain);
+ document.getElementById('goods').textContent=f(S.goods);
+ const net=pop()*S.tax*happy()*0.5-(S.b.farm*B.farm.upkeep+S.b.factory*B.factory.upkeep);
+ document.getElementById('inc').textContent='Чистый доход '+net.toFixed(2)+'/с'+(S.debt>0?' · долг '+f(S.debt):'');
+ let h='';
+ if(tab=='build'){
+  for(const k in B){h+=`<div class="card row"><div><b>${B[k].n}</b> ×${S.b[k]}<br><small>${B[k].d}</small></div><button data-b="${k}" ${S.money<cost(k)?'disabled':''}>${f(cost(k))}</button></div>`}
+  h+=`<div class="card"><div class="row"><span>Налог: <b>${Math.round(S.tax*100)}%</b></span><span><button data-tx="-0.02">−</button> <button data-tx="0.02">+</button></span></div><small>Высокий налог снижает довольство и доход.</small></div>`;
+ }
+ if(tab=='market'){
+  for(const k of ['grain','goods']){const n=k=='grain'?'Зерно':'Товары';
+   h+=`<div class="card"><div class="row"><span><b>${n}</b>: ${S[k].toFixed(0)}<br><small>Цена ${S.price[k].toFixed(2)}</small></span><span><button data-s="${k}:0.25">25%</button> <button data-s="${k}:1">Всё</button></span></div></div>`}
+  h+='<small>Каждая продажа снижает цену. Продавайте на пике.</small>';
+ }
+ if(tab=='bank'){
+  h+=`<div class="card"><div class="row"><span>Долг: <b>${f(S.debt)}</b><br><small>≈ 4.8% в час</small></span><span><button data-l="1000">Взять 1K</button> <button data-r="1">Погасить</button></span></div></div>`;
+  h+=`<small>Кредит ускоряет рост, но проценты растут сами по себе.</small>`;
+ }
+ document.getElementById('view').innerHTML=h;
+ document.getElementById('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('');
+}
+document.addEventListener('click',e=>{
+ const t=e.target;
+ if(t.dataset.t){tab=t.dataset.t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b==t))}
+ if(t.dataset.b){const k=t.dataset.b,c=cost(k);if(S.money>=c){S.money-=c;S.b[k]++}}
+ if(t.dataset.tx){S.tax=Math.max(0,Math.min(0.5,S.tax+parseFloat(t.dataset.tx)))}
+ if(t.dataset.s){const[k,p]=t.dataset.s.split(':');const q=S[k]*parseFloat(p);
+  const avg=S.price[k]*(1-0.5*Math.min(0.5,q/(k=='grain'?500:200)));
+  S.money+=q*avg;S[k]-=q;S.price[k]*=Math.max(0.6,1-q/(k=='grain'?1500:600));log('Продано '+q.toFixed(0)+' '+k+' по '+avg.toFixed(2))}
+ if(t.dataset.l){const a=+t.dataset.l;if(S.debt<20000){S.money+=a;S.debt+=a}}
+ if(t.dataset.r){const a=Math.min(S.money,S.debt);S.money-=a;S.debt-=a}
+ render();
+});
+sync();render();
+let acc=0,last=Date.now();
+setInterval(()=>{const n=Date.now(),d=(n-last)/1000;last=n;step(d);acc+=d;if(acc>=60){acc=0;priceTick()}S.t=n;localStorage.setItem(KEY,JSON.stringify(S));render()},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();render()}});
+</script></body></html>
