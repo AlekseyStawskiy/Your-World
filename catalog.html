@@ -9,13 +9,16 @@ h2{margin:10px 8px 4px}
 .c{width:96px;background:#2f4558;border-radius:6px;text-align:center;padding:3px}
 canvas{background:#5a8a5a;max-width:90px;height:auto}
 .n{font-size:10px;word-break:break-all}
+nav{position:sticky;top:0;background:#12202b;padding:6px;display:flex;gap:6px;z-index:5}
+nav a{color:#9fd3ff;font-size:13px}
 </style></head><body>
+<nav><a href="#buildingTiles_sheet">Здания</a><a href="#sheet_allCars">Машины</a><a href="#cityTiles_sheet">Дороги</a><a href="#cityDetails_sheet">Детали</a></nav>
 <div id="o">Загрузка...</div>
 <script>
-const SHEETS=['cityTiles_sheet','cityDetails_sheet'];
+const SHEETS=['buildingTiles_sheet','sheet_allCars','cityTiles_sheet','cityDetails_sheet'];
 const out=document.getElementById('o');out.textContent='';
 async function show(sheet){
- const h=document.createElement('h2');h.textContent=sheet;out.appendChild(h);
+ const h=document.createElement('h2');h.id=sheet;h.textContent=sheet;out.appendChild(h);
  const g=document.createElement('div');g.className='g';out.appendChild(g);
  try{
   const xml=await (await fetch(sheet+'.xml')).text();
