@@ -1,18 +1,23 @@
+
+
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Экономический магнат</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <style>
 :root{--bg:var(--tg-theme-bg-color,#0f1720);--tx:var(--tg-theme-text-color,#e8eef5);--card:var(--tg-theme-secondary-bg-color,#1a2530);--btn:var(--tg-theme-button-color,#2ea6ff);--bt:var(--tg-theme-button-text-color,#fff)}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:10px;max-width:520px;margin:auto}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:10px;max-width:560px;margin:auto}
 .top{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.card{background:var(--card);border-radius:12px;padding:10px;margin:6px 0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 button{background:var(--btn);color:var(--bt);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
 button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.75}
 .tabs{display:flex;gap:6px}.tabs button{flex:1;background:var(--card);color:var(--tx)}.tabs button.on{background:var(--btn);color:var(--bt)}
 #log{font-size:12px;opacity:.8;max-height:90px;overflow:auto}
-canvas{border-radius:14px;margin:6px auto 0;display:block;touch-action:manipulation}
+#stage{position:relative;height:52vh;min-height:300px;margin-top:6px;border-radius:14px;overflow:hidden;background:linear-gradient(#8fd3ff,#e9f8ff)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;left:8px;bottom:6px;font-size:11px;color:#234;background:rgba(255,255,255,.6);padding:2px 8px;border-radius:8px;pointer-events:none}
 </style></head><body>
 <div class="top">
 <div class="card">💰 <b id="money"></b><br><small id="inc"></small></div>
@@ -21,32 +26,41 @@ canvas{border-radius:14px;margin:6px auto 0;display:block;touch-action:manipulat
 <div class="card">📦 Товары: <b id="goods"></b></div>
 </div>
 <div class="tabs"><button data-t="map" class="on">Карта</button><button data-t="market">Рынок</button><button data-t="bank">Банк</button></div>
-<canvas id="map"></canvas>
+<div id="stage"><div id="hint">1 палец — двигать · 2 пальца — зум и поворот</div></div>
 <div id="view"></div>
 <h3>События</h3><div class="card" id="log"></div>
-<script>
-const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
-const OFFLINE_CAP=12*3600,KEY='magnate_v3',G=6,MAXL=5;
+<script type="module">
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}
+let THREE=null;try{THREE=await import('three')}catch(e){}
+const $=id=>document.getElementById(id);
+const OFFLINE_CAP=12*3600,KEY='magnate_v4',N=32,CH=4,NC=N/CH,MAXL=5;
 const T={
  field:{n:'Поле',i:'🌾',base:50,d:l=>`+${l} зерна/с`},
  factory:{n:'Завод',i:'🏭',base:200,d:l=>`до ${(0.8*l).toFixed(1)} товара/с из зерна`},
  house:{n:'Дом',i:'🏠',base:120,d:l=>`+${10*l} жителей`}
 };
-const UP={field:0.2,factory:1,house:0};
-const WATER=new Set([0*G+5,1*G+5,0*G+4]);
-const def=()=>{const g=Array(G*G).fill(null);g[3*G+2]={t:'field',l:1};g[2*G+3]={t:'house',l:1};
- return{t:Date.now(),money:100,grain:0,goods:0,debt:0,grid:g,price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]}};
+const UPK={field:0.1,factory:0.4,house:0};
+const def=()=>({t:Date.now(),money:150,grain:0,goods:0,debt:0,seed:Math.random()*1000|0,
+ b:{[15*N+14]:{t:'field',l:1},[14*N+15]:{t:'house',l:1}},
+ owned:[3*NC+3,3*NC+4,4*NC+3,4*NC+4],price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]});
 let S;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}S=S||def();
 let sel=-1,tab='map';
 function rng(){S.rnd=(S.rnd*1664525+1013904223)>>>0;return S.rnd/4294967296}
-const tot=t=>S.grid.reduce((a,c)=>a+(c&&c.t==t?c.l:0),0);
-const cnt=t=>S.grid.filter(c=>c&&c.t==t).length;
+const blds=()=>Object.values(S.b);
+const tot=t=>blds().reduce((a,c)=>a+(c.t==t?c.l:0),0);
+const cnt=t=>blds().filter(c=>c.t==t).length;
 const buildCost=t=>Math.ceil(T[t].base*Math.pow(1.12,cnt(t)));
-const upCost=c=>Math.ceil(T[c.t].base*Math.pow(1.7,c.l));
+const upCost=c=>Math.ceil(T[c.t].base*Math.pow(1.9,c.l));
+const chunkOf=idx=>Math.floor(Math.floor(idx/N)/CH)*NC+Math.floor((idx%N)/CH);
+const isOwned=idx=>S.owned.includes(chunkOf(idx));
+const chunkCost=()=>Math.ceil(300*Math.pow(1.5,S.owned.length-4));
+function chunkAdj(c){const cx=Math.floor(c/NC),cy=c%NC;
+ return S.owned.some(o=>{const ox=Math.floor(o/NC),oy=o%NC;return Math.abs(ox-cx)+Math.abs(oy-cy)==1})}
 const pop=()=>10+tot('house')*10;
 const happy=()=>Math.max(0,Math.min(1,1.2-S.tax*3-Math.max(0,pop()-tot('field')*12)/200));
 function log(m){S.log.unshift(new Date().toLocaleTimeString()+' '+m);S.log=S.log.slice(0,30)}
-function netRate(){return pop()*S.tax*happy()*0.5-(tot('field')*UP.field+tot('factory')*UP.factory)}
+function netRate(){return pop()*S.tax*happy()*0.5-(tot('field')*UPK.field+tot('factory')*UPK.factory)}
 function step(dt){
  S.grain+=tot('field')*dt;
  const c=Math.min(tot('factory')*0.8*dt,S.grain);S.grain-=c;S.goods+=c;
@@ -63,22 +77,176 @@ function sync(){const sec=(Date.now()-S.t)/1000;
  if(sec>5){const g=simulate(sec);if(sec>60)log('Вас не было '+Math.round(sec/60)+' мин. Баланс: '+(g>=0?'+':'')+g.toFixed(0))}
  S.t=Date.now()}
 const f=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(0);
-const $=id=>document.getElementById(id);
+
+/* ===== мир ===== */
+const hash=(x,y,s)=>{const v=Math.sin(x*127.1+y*311.7+s*74.7)*43758.5453;return v-Math.floor(v)};
+const sm=t=>t*t*(3-2*t);
+function vnoise(x,y,s){const x0=Math.floor(x),y0=Math.floor(y),fx=sm(x-x0),fy=sm(y-y0);
+ const a=hash(x0,y0,s),b=hash(x0+1,y0,s),c=hash(x0,y0+1,s),d=hash(x0+1,y0+1,s);
+ return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy}
+const fbm=(x,y,s)=>vnoise(x/6,y/6,s)*0.6+vnoise(x/3,y/3,s+9)*0.3+vnoise(x/1.5,y/1.5,s+17)*0.1;
+const LAND=new Uint8Array(N*N),TREE=new Uint8Array(N*N);
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+ const d=Math.hypot(i-15.5,j-15.5)/16,v=fbm(i,j,S.seed)-Math.pow(d,1.6)*0.7+0.1;
+ LAND[i*N+j]=(v>0.28||Math.hypot(i-15.5,j-15.5)<7)?1:0;
+ if(LAND[i*N+j]&&!(i>=12&&i<20&&j>=12&&j<20)&&vnoise(i/2.5,j/2.5,S.seed+5)>0.58&&hash(i,j,S.seed)>0.3)TREE[i*N+j]=1;
+}
+
+/* ===== 3D ===== */
+let G3=null;
+if(THREE){try{G3=init3d()}catch(e){G3=null;$('stage').insertAdjacentHTML('beforeend','<div style="padding:20px">Не удалось запустить 3D: '+e.message+'</div>')}}
+else $('stage').insertAdjacentHTML('beforeend','<div style="padding:20px">Не удалось загрузить Three.js (нужен интернет).</div>');
+
+function init3d(){
+ const stage=$('stage');
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ stage.appendChild(renderer.domElement);
+ const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcfeeff,28,75);
+ const camera=new THREE.PerspectiveCamera(42,1,0.1,200);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x8fae7a,0.95));
+ const sun=new THREE.DirectionalLight(0xfff2d6,0.9);sun.position.set(12,24,8);scene.add(sun);
+ const water=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x3a9ad9}));
+ water.rotation.x=-Math.PI/2;water.position.set(N/2,-0.28,N/2);scene.add(water);
+
+ const landIds=[];let lc=0;for(let k=0;k<N*N;k++)if(LAND[k])landIds.push(k);
+ const land=new THREE.InstancedMesh(new THREE.BoxGeometry(1,0.4,1),new THREE.MeshLambertMaterial({color:0xffffff}),landIds.length);
+ const inst={};const m4=new THREE.Matrix4(),col=new THREE.Color(),fogc=new THREE.Color(0x3b543d);
+ landIds.forEach((idx,k)=>{inst[idx]=k;const i=Math.floor(idx/N),j=idx%N;m4.makeTranslation(i+0.5,-0.2,j+0.5);land.setMatrixAt(k,m4)});
+ scene.add(land);
+ function tileColor(idx){const i=Math.floor(idx/N),j=idx%N;
+  const edge=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const x=i+a,y=j+b;return x<0||y<0||x>=N||y>=N||!LAND[x*N+y]});
+  if(edge)col.set(0xe6d8a2);else{col.set((i+j)%2?0x7ccb55:0x72c14d);col.offsetHSL(0,0,(hash(i,j,3)-0.5)*0.05)}
+  if(!isOwned(idx))col.lerp(fogc,0.6);return col}
+ function recolor(){landIds.forEach((idx,k)=>land.setColorAt(k,tileColor(idx)));land.instanceColor.needsUpdate=true}
+ recolor();
+
+ const treeIds=[];for(let k=0;k<N*N;k++)if(TREE[k])treeIds.push(k);
+ const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05,0.07,0.25,6),new THREE.MeshLambertMaterial({color:0x7a4e2a}),treeIds.length);
+ const c1=new THREE.InstancedMesh(new THREE.ConeGeometry(0.3,0.5,7),new THREE.MeshLambertMaterial({color:0xffffff}),treeIds.length);
+ const c2=new THREE.InstancedMesh(new THREE.ConeGeometry(0.22,0.42,7),new THREE.MeshLambertMaterial({color:0xffffff}),treeIds.length);
+ const tid={};
+ treeIds.forEach((idx,k)=>{tid[idx]=k;const i=Math.floor(idx/N),j=idx%N,ox=(hash(i,j,1)-0.5)*0.4,oz=(hash(i,j,2)-0.5)*0.4,s=0.8+hash(i,j,4)*0.5;
+  const px=i+0.5+ox,pz=j+0.5+oz;
+  m4.compose(new THREE.Vector3(px,0.125*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));trunk.setMatrixAt(k,m4);
+  m4.compose(new THREE.Vector3(px,0.45*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));c1.setMatrixAt(k,m4);
+  m4.compose(new THREE.Vector3(px,0.72*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));c2.setMatrixAt(k,m4);
+  const g=new THREE.Color().setHSL(0.33+hash(i,j,6)*0.05,0.5,0.3+hash(i,j,7)*0.08);c1.setColorAt(k,g);c2.setColorAt(k,g.clone().offsetHSL(0,0,0.06))});
+ scene.add(trunk,c1,c2);
+ function hideTree(idx){const k=tid[idx];if(k===undefined)return;m4.makeScale(0,0,0);[trunk,c1,c2].forEach(m=>{m.setMatrixAt(k,m4);m.instanceMatrix.needsUpdate=true})}
+
+ const clouds=[];
+ for(let k=0;k<5;k++){const g=new THREE.Group();
+  [[0,0,0,1],[0.9,-0.1,0.2,0.75],[-0.9,-0.05,-0.1,0.8]].forEach(([x,y,z,s])=>{
+   const m=new THREE.Mesh(new THREE.SphereGeometry(1.1*s,10,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.85,fog:false}));m.position.set(x,y,z);m.scale.y=0.6;g.add(m)});
+  g.position.set(Math.random()*N,9+Math.random()*3,Math.random()*N);scene.add(g);clouds.push(g)}
+
+ const labelTex={};
+ function label(l){if(labelTex[l])return labelTex[l];const c=document.createElement('canvas');c.width=128;c.height=48;const x=c.getContext('2d');
+  x.fillStyle='rgba(20,30,45,.85)';x.beginPath();x.roundRect?x.roundRect(4,4,120,40,20):x.rect(4,4,120,40);x.fill();
+  x.fillStyle='#ffd23f';x.font='bold 26px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('Ур.'+l,64,26);
+  return labelTex[l]=new THREE.CanvasTexture(c)}
+ const mat=c=>new THREE.MeshLambertMaterial({color:c});
+ function bx(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y+h/2,z);return m}
+ function mkHouse(l){const g=new THREE.Group(),h=0.25+0.3*l;
+  g.add(bx(0.6,h,0.6,0xf1e2c0,0,0,0));
+  for(let k=0;k<l;k++){const y=0.18+k*0.3;
+   [[-0.15,y,0.301,0],[0.15,y,0.301,0],[0.301,y,-0.15,1],[0.301,y,0.15,1]].forEach(([x,yy,z,r])=>{
+    const w=bx(r?0.01:0.13,0.12,r?0.13:0.01,0x5aa0d0,x,yy,z);g.add(w)})}
+  const roof=new THREE.Mesh(new THREE.ConeGeometry(0.5,0.38,4),mat(0xc9503e));roof.rotation.y=Math.PI/4;roof.position.y=h+0.19;g.add(roof);
+  g.userData.top=h+0.4;return g}
+ function mkFactory(l){const g=new THREE.Group(),h=0.3+0.1*l;
+  g.add(bx(0.62,h,0.5,0x8e9bb0,-0.08,0,0.02));
+  g.add(bx(0.66,0.05,0.54,0xaab5c6,-0.08,h,0.02));
+  for(let k=0;k<2+Math.min(l,3);k++)g.add(bx(0.07,0.08,0.01,0x2d3e57,-0.3+k*0.12,h*0.45,0.272));
+  g.add(bx(0.25,0.2,0.25,0xe0903a,-0.25,0,0.32));
+  const ch=h+0.4,c=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,ch,10),mat(0xb2583f));c.position.set(0.28,ch/2,-0.25);g.add(c);
+  g.userData.smoke=[];for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xf4f4f4,transparent:true,opacity:0.6}));g.add(s);g.userData.smoke.push(s)}
+  g.userData.chx=0.28;g.userData.chy=ch;g.userData.chz=-0.25;g.userData.top=ch+0.4;return g}
+ function mkField(l){const g=new THREE.Group();
+  g.add(bx(0.98,0.03,0.98,0xa8743a,0,0,0));
+  const gold=l>=3,h=0.05+0.045*l;
+  for(let r=0;r<5;r++)g.add(bx(0.86,h,0.07,gold?0xe3b93a:0x58b13f,0,0.03,-0.36+r*0.18));
+  g.userData.top=0.35;return g}
+ const meshes={};
+ function syncB(){
+  for(const idx in S.b){const c=S.b[idx];let g=meshes[idx];
+   if(g&&g.userData.l===c.l&&g.userData.t===c.t)continue;
+   const born=g?g.userData.born:performance.now()/1000;
+   if(g)scene.remove(g);
+   g=c.t=='house'?mkHouse(c.l):c.t=='factory'?mkFactory(c.l):mkField(c.l);
+   g.userData.l=c.l;g.userData.t=c.t;g.userData.born=g.userData.born||born;
+   const i=Math.floor(idx/N),j=idx%N;g.position.set(i+0.5,0,j+0.5);
+   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:label(c.l),depthTest:false,transparent:true}));
+   sp.scale.set(0.62,0.23,1);sp.position.y=g.userData.top+0.15;sp.renderOrder=10;g.add(sp);
+   scene.add(g);meshes[idx]=g;hideTree(+idx)}
+ }
+ function mkSel(size,color){const g=new THREE.Group();
+  const p=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.35,depthWrite:false}));p.rotation.x=-Math.PI/2;g.add(p);
+  const t=0.07,e=size/2;[[0,-e,size,t],[0,e,size,t],[-e,0,t,size],[e,0,t,size]].forEach(([x,z,w,d])=>{
+   const b=new THREE.Mesh(new THREE.BoxGeometry(w,0.05,d),new THREE.MeshBasicMaterial({color:0xffffff}));b.position.set(x,0.03,z);g.add(b)});
+  g.visible=false;g.userData.p=p;scene.add(g);return g}
+ const selT=mkSel(1,0xffffff),selC=mkSel(CH,0xffd23f);
+ function updSel(){selT.visible=selC.visible=false;if(sel<0)return;
+  const i=Math.floor(sel/N),j=sel%N;
+  if(LAND[sel]&&!isOwned(sel)){const c=chunkOf(sel),cx=Math.floor(c/NC),cy=c%NC;selC.position.set(cx*CH+CH/2,0.05,cy*CH+CH/2);selC.visible=true}
+  else{selT.position.set(i+0.5,0.05,j+0.5);selT.visible=true}}
+
+ const cam={x:16,z:16,yaw:0.78,dist:15,pitch:0.9};
+ function place(){const cp=Math.cos(cam.pitch);
+  camera.position.set(cam.x+Math.sin(cam.yaw)*cp*cam.dist,Math.sin(cam.pitch)*cam.dist,cam.z+Math.cos(cam.yaw)*cp*cam.dist);
+  camera.lookAt(cam.x,0,cam.z)}
+ function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+ resize();window.addEventListener('resize',resize);
+
+ const el=renderer.domElement,ptrs=new Map();let moved=0,t0=0,multi=false,pd=0,pa=0;
+ const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3();
+ const two=()=>{const a=[...ptrs.values()];return[Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)]};
+ el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size==1){moved=0;t0=performance.now();multi=false}else{multi=true;[pd,pa]=two()}});
+ el.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  if(ptrs.size==1){const k=cam.dist*0.0017,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
+   cam.x-=cy*dx*k;cam.z+=sy*dx*k;cam.x-=sy*dy*k;cam.z-=cy*dy*k}
+  else if(ptrs.size==2){const[d,a]=two();cam.dist=Math.max(6,Math.min(32,cam.dist*pd/d));cam.yaw-=(a-pa);pd=d;pa=a}
+  cam.x=Math.max(0,Math.min(N,cam.x));cam.z=Math.max(0,Math.min(N,cam.z))});
+ const up=e=>{const was=ptrs.size;ptrs.delete(e.pointerId);
+  if(was==1&&!multi&&moved<12&&performance.now()-t0<600){
+   const r=el.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+   if(ray.ray.intersectPlane(plane,pt)){const i=Math.floor(pt.x),j=Math.floor(pt.z);sel=(i>=0&&i<N&&j>=0&&j<N)?i*N+j:-1;updSel();render()}}};
+ el.addEventListener('pointerup',up);el.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId)});
+ el.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(6,Math.min(32,cam.dist*(1+e.deltaY*0.001)))},{passive:false});
+
+ const clock=()=>performance.now()/1000;
+ function loop(){requestAnimationFrame(loop);if(tab!='map'||stage.style.display=='none')return;
+  const t=clock();place();
+  clouds.forEach((c,k)=>{c.position.x+=0.004+k*0.0008;if(c.position.x>N+10)c.position.x=-10});
+  const pulse=0.3+0.15*Math.sin(t*5);selT.userData.p.material.opacity=pulse;selC.userData.p.material.opacity=pulse;
+  for(const idx in meshes){const g=meshes[idx],a=Math.min(1,(t-g.userData.born)/0.35),s=a<1?1+2.2*Math.pow(a-1,3)+1.2*Math.pow(a-1,2):1;g.scale.setScalar(Math.max(0.01,s));
+   if(g.userData.smoke)g.userData.smoke.forEach((m,k)=>{const ph=(t*0.35+k/4)%1;m.position.set(g.userData.chx+ph*0.25,g.userData.chy+ph*0.9,g.userData.chz);m.scale.setScalar(0.06+ph*0.14);m.material.opacity=0.65*(1-ph)})}
+  renderer.render(scene,camera)}
+ loop();
+ return{syncB,updSel,recolor,hideTree,stage}
+}
+
+/* ===== интерфейс ===== */
 function render(){
  $('money').textContent=f(S.money);$('pop').textContent=pop();
  $('happy').textContent='Довольство '+Math.round(happy()*100)+'%';
  $('grain').textContent=f(S.grain);$('goods').textContent=f(S.goods);
  $('inc').textContent='Чистый доход '+netRate().toFixed(2)+'/с'+(S.debt>0?' · долг '+f(S.debt):'');
- $('map').style.display=tab=='map'?'block':'none';
+ $('stage').style.display=tab=='map'?'block':'none';
  let h='';
  if(tab=='map'){
-  if(sel<0)h='<div class="card"><small>Нажмите на клетку: пустую, чтобы построить, или со зданием, чтобы улучшить.</small></div>';
-  else if(WATER.has(sel))h='<div class="card"><small>Это пруд, здесь строить нельзя.</small></div>';
-  else{const c=S.grid[sel];
+  if(sel<0)h='<div class="card"><small>Двигайте карту пальцем, щипком меняйте масштаб, двумя пальцами поворачивайте. Нажмите на клетку, чтобы построить или улучшить.</small></div>';
+  else if(!LAND[sel])h='<div class="card"><small>Это вода, здесь строить нельзя.</small></div>';
+  else if(!isOwned(sel)){const c=chunkOf(sel),adj=chunkAdj(c),p=chunkCost();
+   h=`<div class="card row"><div>🗺 <b>Участок 4×4</b><br><small>${adj?'Расширьте территорию, чтобы строить здесь':'Сначала купите соседний участок'}</small></div><button data-buy="1" ${(!adj||S.money<p)?'disabled':''}>${f(p)}</button></div>`}
+  else{const c=S.b[sel];
    if(!c){h='<div class="card"><b>Пустая клетка</b></div>';
     for(const k in T){const p=buildCost(k);h+=`<div class="card row"><div>${T[k].i} <b>${T[k].n}</b><br><small>${T[k].d(1)}</small></div><button data-b="${k}" ${S.money<p?'disabled':''}>${f(p)}</button></div>`}}
-   else{const p=upCost(c);const max=c.l>=MAXL;
-    h=`<div class="card row"><div>${T[c.t].i} <b>${T[c.t].n}</b> · уровень ${c.l}/${MAXL}<br><small>Сейчас: ${T[c.t].d(c.l)}${max?'':'<br>Дальше: '+T[c.t].d(c.l+1)}</small></div><button data-up="1" ${max||S.money<p?'disabled':''}>${max?'MAX':'⬆ '+f(p)}</button></div>`;}}
+   else{const p=upCost(c),max=c.l>=MAXL;
+    h=`<div class="card row"><div>${T[c.t].i} <b>${T[c.t].n}</b> · уровень ${c.l}/${MAXL}<br><small>Сейчас: ${T[c.t].d(c.l)}${max?'':'<br>Дальше: '+T[c.t].d(c.l+1)}</small></div><button data-up="1" ${max||S.money<p?'disabled':''}>${max?'MAX':'⬆ '+f(p)}</button></div>`}}
   h+=`<div class="card"><div class="row"><span>Налог: <b>${Math.round(S.tax*100)}%</b></span><span><button data-tx="-0.02">−</button> <button data-tx="0.02">+</button></span></div><small>Высокий налог снижает довольство и доход.</small></div>`;
  }
  if(tab=='market'){
@@ -92,129 +260,22 @@ function render(){
  $('view').innerHTML=h;
  $('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('');
 }
-
-/* ===== изометрическая графика ===== */
-const cv=$('map'),ctx=cv.getContext('2d');
-let W=300,H=300,tw=50,th=25,oy=60;
-function fit(){
- W=Math.min(cv.parentElement.clientWidth-20,500);tw=W/G;th=tw/2;oy=tw*1.5;
- H=Math.ceil(oy+G*th+tw*0.3);const d=window.devicePixelRatio||1;
- cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0);
-}
-fit();window.addEventListener('resize',fit);
-const P=(i,j,u,v)=>[W/2+(i-j)*tw/2+(u-v)*tw/2, oy+(i+j)*th/2+(u+v)*th/2];
-function sh(hex,k){const n=parseInt(hex.slice(1),16);let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
- r=Math.min(255,r*k)|0;g=Math.min(255,g*k)|0;b=Math.min(255,b*k)|0;return`rgb(${r},${g},${b})`}
-function poly(pts,fill,stroke){ctx.beginPath();pts.forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();
- ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
-function box(i,j,u,v,s,h,col){
- const a=P(i,j,u-s/2,v-s/2),r=P(i,j,u+s/2,v-s/2),b=P(i,j,u+s/2,v+s/2),l=P(i,j,u-s/2,v+s/2);
- const up=p=>[p[0],p[1]-h];
- poly([l,b,up(b),up(l)],sh(col,0.82),'rgba(0,0,0,.12)');
- poly([b,r,up(r),up(b)],sh(col,0.65),'rgba(0,0,0,.12)');
- poly([up(a),up(r),up(b),up(l)],sh(col,1.08),'rgba(0,0,0,.1)');
- return{a,r,b,l,up};
-}
-function quadOn(A,B,s0,s1,t0,t1,h,col){
- const L=(s,t)=>[A[0]+(B[0]-A[0])*s,A[1]+(B[1]-A[1])*s-t*h];
- poly([L(s0,t0),L(s1,t0),L(s1,t1),L(s0,t1)],col);
-}
-function tree(i,j,seed){
- const u=0.3+((seed*37)%40)/100,v=0.3+((seed*53)%40)/100,c=P(i,j,u,v),s=tw*0.11;
- ctx.fillStyle='rgba(0,0,0,.15)';ctx.beginPath();ctx.ellipse(c[0],c[1],s*1.2,s*0.55,0,0,7);ctx.fill();
- ctx.fillStyle='#7a4e2a';ctx.fillRect(c[0]-s*0.18,c[1]-s*1.1,s*0.36,s*1.1);
- const cols=['#2f8f46','#3aa655','#53bf68'];
- for(let k=0;k<3;k++){ctx.beginPath();ctx.ellipse(c[0],c[1]-s*(1.2+k*0.75),s*(1.1-k*0.25),s*0.75,0,0,7);ctx.fillStyle=cols[k];ctx.fill()}
-}
-function drawField(i,j,l,time){
- const A=P(i,j,0.04,0.04),R=P(i,j,0.96,0.04),B=P(i,j,0.96,0.96),Lf=P(i,j,0.04,0.96);
- poly([A,R,B,Lf],'#a8743a');
- const rows=4,gold=l>=3;
- for(let r=0;r<rows;r++){const v=0.2+r*0.2;
-  const p1=P(i,j,0.1,v),p2=P(i,j,0.9,v);
-  ctx.strokeStyle='#8c5c2c';ctx.lineWidth=tw*0.05;ctx.beginPath();ctx.moveTo(p1[0],p1[1]);ctx.lineTo(p2[0],p2[1]);ctx.stroke();
-  for(let k=0;k<6;k++){const u=0.16+k*0.13,c=P(i,j,u,v),hh=tw*(0.04+l*0.025),sw=Math.sin(time*2+k+r)*1.2;
-   ctx.strokeStyle=gold?'#e3b93a':'#58b13f';ctx.lineWidth=Math.max(1.5,tw*0.04);
-   ctx.beginPath();ctx.moveTo(c[0],c[1]);ctx.lineTo(c[0]+sw,c[1]-hh);ctx.stroke();
-   if(gold){ctx.fillStyle='#f4d35e';ctx.beginPath();ctx.ellipse(c[0]+sw,c[1]-hh,tw*0.035,tw*0.05,0,0,7);ctx.fill()}}
- }
-}
-function drawHouse(i,j,l){
- const h=tw*0.08+tw*0.15*l,s=0.56;
- const b=box(i,j,0.5,0.5,s,h,'#f1e2c0');
- for(let k=0;k<l;k++){quadOn(b.l,b.b,0.2,0.4,0.2+k*0.8/l*0.9,0.5+k*0.8/l*0.9,h/l*0.6,'#6aa9d8');
-  quadOn(b.b,b.r,0.55,0.75,0.2+k*0.8/l*0.9,0.5+k*0.8/l*0.9,h/l*0.6,'#4f8dbd')}
- const o=0.68,a=P(i,j,0.5-o/2,0.5-o/2),r=P(i,j,0.5+o/2,0.5-o/2),bb=P(i,j,0.5+o/2,0.5+o/2),ll=P(i,j,0.5-o/2,0.5+o/2);
- const up=p=>[p[0],p[1]-h],c=P(i,j,0.5,0.5),apex=[c[0],c[1]-h-tw*0.22];
- poly([up(ll),up(bb),apex],'#b9473a','rgba(0,0,0,.15)');
- poly([up(bb),up(r),apex],'#d8624d','rgba(0,0,0,.15)');
- return h+tw*0.22;
-}
-function drawFactory(i,j,l,time){
- const h=tw*0.14+tw*0.06*l;
- const m=box(i,j,0.42,0.56,0.6,h,'#8e9bb0');
- for(let k=0;k<2+Math.min(l,3);k++){const s0=0.1+k*0.17;quadOn(m.l,m.b,s0,s0+0.1,0.35,0.7,h,'#2d3e57')}
- box(i,j,0.22,0.82,0.22,h*0.6,'#e0903a');
- const ch=h+tw*0.22,cb=box(i,j,0.82,0.2,0.16,ch,'#b2583f');
- const top=cb.up(cb.b);
- for(let k=0;k<4;k++){const ph=(time*0.5+k/4)%1;
-  ctx.beginPath();ctx.arc(top[0]+ph*tw*0.18,top[1]-ph*tw*0.5,tw*(0.04+ph*0.08),0,7);
-  ctx.fillStyle=`rgba(245,245,245,${0.8-ph*0.8})`;ctx.fill()}
- return ch+tw*0.1;
-}
-function pill(x,y,txt){ctx.font=`bold ${Math.max(9,tw*0.17)}px sans-serif`;const w=ctx.measureText(txt).width+8,hh=tw*0.22;
- ctx.fillStyle='rgba(20,30,45,.8)';ctx.beginPath();ctx.roundRect?ctx.roundRect(x-w/2,y-hh/2,w,hh,hh/2):ctx.rect(x-w/2,y-hh/2,w,hh);ctx.fill();
- ctx.fillStyle='#ffd23f';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,x,y+0.5)}
-function draw(){
- const time=performance.now()/1000;
- const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#8fd3ff');sky.addColorStop(1,'#e9f8ff');
- ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
- for(let k=0;k<3;k++){const x=((time*8+k*W/2.2)%(W+160))-80,y=tw*(0.3+k*0.45);ctx.fillStyle='rgba(255,255,255,.75)';
-  for(const [dx,dy,rx] of [[0,0,26],[22,-6,20],[-22,-3,18],[8,5,24]]){ctx.beginPath();ctx.ellipse(x+dx,y+dy,rx*tw/50,rx*0.45*tw/50,0,0,7);ctx.fill()}}
- const dep=tw*0.2;
- for(let s=0;s<=2*G-2;s++)for(let i=0;i<G;i++){const j=s-i;if(j<0||j>=G)continue;
-  const idx=i*G+j,t0=P(i,j,0,0),r=P(i,j,1,0),b=P(i,j,1,1),l=P(i,j,0,1);
-  if(j==G-1)poly([l,b,[b[0],b[1]+dep],[l[0],l[1]+dep]],'#8a6238','rgba(0,0,0,.2)');
-  if(i==G-1)poly([b,r,[r[0],r[1]+dep],[b[0],b[1]+dep]],'#6b4a29','rgba(0,0,0,.2)');
-  if(WATER.has(idx)){poly([t0,r,b,l],'#3a9ad9','rgba(255,255,255,.25)');
-   const c=P(i,j,.5,.5);ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.5;
-   for(let k=0;k<2;k++){ctx.beginPath();ctx.ellipse(c[0]+Math.sin(time+k*2+idx)*tw*0.1,c[1]+(k-0.5)*th*0.4,tw*0.12,tw*0.04,0,0,Math.PI);ctx.stroke()}}
-  else{poly([t0,r,b,l],(i+j)%2?'#7ccb55':'#72c14d','rgba(0,0,0,.07)');
-   const c=S.grid[idx];if(c&&c.t=='field')drawField(i,j,c.l,time)}
- }
- for(let s=0;s<=2*G-2;s++)for(let i=0;i<G;i++){const j=s-i;if(j<0||j>=G)continue;
-  const idx=i*G+j,c=S.grid[idx];
-  if(WATER.has(idx))continue;
-  if(!c){if((idx*7+3)%5==0)tree(i,j,idx);else if(idx==sel){}continue}
-  if(c.t=='house'){const hh=drawHouse(i,j,c.l);const p=P(i,j,.5,.5);pill(p[0],p[1]-hh-tw*0.12,'Ур.'+c.l)}
-  else if(c.t=='factory'){const hh=drawFactory(i,j,c.l,time);const p=P(i,j,.3,.7);pill(p[0],p[1]-hh*0.2-tw*0.2,'Ур.'+c.l)}
-  else{const p=P(i,j,.5,.5);pill(p[0],p[1]+th*0.05,'Ур.'+c.l)}
- }
- if(sel>=0){const i=Math.floor(sel/G),j=sel%G,pulse=0.5+0.5*Math.sin(time*5);
-  const a=P(i,j,0,0),r=P(i,j,1,0),b=P(i,j,1,1),l=P(i,j,0,1);
-  poly([a,r,b,l],`rgba(255,255,255,${0.15+0.15*pulse})`);
-  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();[a,r,b,l].forEach((p,k)=>k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.stroke()}
-}
-cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();
- const x=e.clientX-r.left,y=e.clientY-r.top,dx=x-W/2,dy=y-oy;
- const u=dy/th+dx/tw,v=dy/th-dx/tw,i=Math.floor(u),j=Math.floor(v);
- sel=(i>=0&&i<G&&j>=0&&j<G)?i*G+j:-1;render()});
 document.addEventListener('click',e=>{
- const t=e.target;
+ const t=e.target;if(t.tagName!='BUTTON')return;
  if(t.dataset.t){tab=t.dataset.t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b==t))}
- if(t.dataset.b&&sel>=0&&!S.grid[sel]&&!WATER.has(sel)){const k=t.dataset.b,c=buildCost(k);if(S.money>=c){S.money-=c;S.grid[sel]={t:k,l:1};log('Построено: '+T[k].n)}}
- if(t.dataset.up&&sel>=0&&S.grid[sel]){const c=S.grid[sel],p=upCost(c);if(c.l<MAXL&&S.money>=p){S.money-=p;c.l++;log(T[c.t].n+' улучшено до ур. '+c.l)}}
+ if(t.dataset.b&&sel>=0&&LAND[sel]&&isOwned(sel)&&!S.b[sel]){const k=t.dataset.b,c=buildCost(k);if(S.money>=c){S.money-=c;S.b[sel]={t:k,l:1};log('Построено: '+T[k].n);G3&&G3.syncB()}}
+ if(t.dataset.up&&sel>=0&&S.b[sel]){const c=S.b[sel],p=upCost(c);if(c.l<MAXL&&S.money>=p){S.money-=p;c.l++;log(T[c.t].n+' улучшено до ур. '+c.l);G3&&G3.syncB()}}
+ if(t.dataset.buy&&sel>=0){const c=chunkOf(sel),p=chunkCost();if(LAND[sel]&&!isOwned(sel)&&chunkAdj(c)&&S.money>=p){S.money-=p;S.owned.push(c);log('Куплен новый участок');if(G3){G3.recolor();G3.updSel()}}}
  if(t.dataset.tx){S.tax=Math.max(0,Math.min(0.5,S.tax+parseFloat(t.dataset.tx)))}
  if(t.dataset.s){const[k,p]=t.dataset.s.split(':');const q=S[k]*parseFloat(p);
   const avg=S.price[k]*(1-0.5*Math.min(0.5,q/(k=='grain'?500:200)));
   S.money+=q*avg;S[k]-=q;S.price[k]*=Math.max(0.6,1-q/(k=='grain'?1500:600));log('Продано '+q.toFixed(0)+' '+(k=='grain'?'зерна':'товаров')+' по '+avg.toFixed(2))}
  if(t.dataset.l){const a=+t.dataset.l;if(S.debt<20000){S.money+=a;S.debt+=a}}
  if(t.dataset.r){const a=Math.min(S.money,S.debt);S.money-=a;S.debt-=a}
- if(t.tagName=='BUTTON')render();
+ render();
 });
-sync();render();
+sync();if(G3)G3.syncB();render();
 let acc=0,last=Date.now();
 setInterval(()=>{const n=Date.now(),d=(n-last)/1000;last=n;step(d);acc+=d;if(acc>=60){acc=0;priceTick()}S.t=n;localStorage.setItem(KEY,JSON.stringify(S));render()},1000);
-setInterval(()=>{if(tab=='map')draw()},60);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();render()}});
 </script></body></html>
