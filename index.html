@@ -62,7 +62,7 @@ function genTerrain(seed){
  buildDecor();
 }
 const DECT=new Uint8Array(N*N);
-const zAt=(x,y)=>(x<0||y<0||x>=N||y>=N)?-1.5*HS:(WT[x+y*N]?-0.5:E[x+y*N])*HS;
+const zAt=(x,y)=>zC(x,y);
 const nearWater=(x,y)=>{for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N&&WT[a+b*N])return true}return false};
 function buildDecor(){
  const C=N/2;
