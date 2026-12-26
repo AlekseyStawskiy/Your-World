@@ -980,6 +980,486 @@ function render(){
   }
  }
 }
+/* ===== ИНТЕРФЕЙС 2.0 И БАНК ===== */
+(function(){
+ const st=document.createElement('style');
+ st.textContent=`
+#bar{left:10px;right:10px;bottom:10px;border-radius:24px;padding:8px;background:rgba(14,24,36,.88);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 8px 28px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.09);gap:4px;align-items:stretch}
+#bar .dk{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 2px;border-radius:16px;background:transparent;color:#bcd2e6;font-size:10.5px;line-height:1.1}
+#bar .dk i{font-style:normal;font-size:21px;line-height:1}
+#bar .dk.main{flex:2.1;background:linear-gradient(135deg,#3ddc84,#1b8f4c);color:#fff;font-weight:700;font-size:12px;box-shadow:0 4px 14px rgba(27,143,76,.55)}
+#bar .dk.main i{font-size:24px}
+#bar .dk.sm{flex:.65}
+#bar .dk.sm i{font-size:24px}
+#bar .dk.on{background:#d98c1f;color:#fff}
+#tb{bottom:92px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+#sheet{border-radius:24px 24px 0 0;background:linear-gradient(#18293c,#0e1a28);padding:0 14px 16px;max-height:76vh;box-shadow:0 -10px 34px rgba(0,0,0,.6)}
+#sheet .grip{width:44px;height:5px;border-radius:3px;background:#3d566f;margin:8px auto 6px}
+.hd{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+.hd h3{flex:1;margin:0;font-size:19px}
+.hd button{padding:8px 12px;border-radius:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;position:sticky;top:0;z-index:3;background:#18293c}
+.tab{flex:none;white-space:nowrap;padding:8px 13px;border-radius:999px;background:#213c55;font-size:13px;color:#cfe3f5}
+.tab.on{background:linear-gradient(135deg,#3ddc84,#1b8f4c);color:#fff;font-weight:700}
+.card2{background:linear-gradient(#26435d,#1d3449);border-radius:16px;padding:10px 6px 9px;text-align:center;font-size:12.5px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.card2 b{display:block;font-size:14.5px;margin:3px 0 2px}
+.card2 .tag{color:#9fc4e0;font-size:12px}
+.card2 .price{margin-top:4px;color:#ffd166;font-weight:700;font-size:13px}
+.card2.poor{opacity:.55}
+.bigpv{display:flex;justify-content:center;margin:2px 0 6px}
+.bigpv canvas{width:130px;height:130px}
+.bsum{background:linear-gradient(135deg,#1f4a6e,#17324a);border-radius:18px;padding:12px 14px;margin-bottom:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.bsum .bl{font-size:12px;color:#9fc4e0}.bsum .bv{font-size:28px;font-weight:800;margin:2px 0}.bsum .bs{font-size:12px;color:#cfe3f5}
+.bbox{background:#1c3248;border-radius:16px;padding:11px;margin:8px 0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.bbox h4{margin:0 0 6px;font-size:14px;color:#e8f2fb}
+.stack{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#12202f;margin:6px 0 8px}
+.lg{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}.lg i{width:10px;height:10px;border-radius:3px;display:inline-block}.lg span{flex:1}
+.offer{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:#213c55;margin:6px 0;border:2px solid transparent}
+.offer.on{border-color:#3ddc84;background:#23496a}
+.offer .ic{font-size:26px}.offer .tt{flex:1;font-size:12.5px;color:#cfe3f5}.offer .tt b{display:block;font-size:14px;color:#fff}.offer .rt{font-weight:800;color:#6ee7a0;text-align:right;font-size:14px}
+.amt input{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:0;background:#0f1d2b;color:#fff;font-size:18px;font-weight:700;text-align:right}
+.chips{display:flex;gap:6px;margin:8px 0;flex-wrap:wrap}.chips button{flex:1;padding:8px 4px;border-radius:10px;background:#2a4a68;font-size:13px}
+.pvw{font-size:13px;color:#cfe3f5;margin:6px 0;min-height:34px}
+.go{width:100%;padding:13px;border-radius:14px;font-size:15px;font-weight:700;background:linear-gradient(135deg,#3ddc84,#1b8f4c);color:#fff;margin-top:4px}
+.go.sell{background:linear-gradient(135deg,#f08a5d,#c2410c)}
+.mut{color:#9fc4e0;font-size:12px}.up{color:#4ade80}.dn{color:#f87171}
+.stk{display:flex;align-items:center;gap:10px;padding:9px;border-radius:14px;background:#213c55;margin:6px 0;border:2px solid transparent}
+.stk.on{border-color:#a78bfa}.stk .nm{flex:1;font-size:12.5px;color:#cfe3f5}.stk .nm b{display:block;font-size:14px;color:#fff}
+.prog{height:6px;border-radius:3px;background:#12202f;overflow:hidden;margin-top:5px}.prog span{display:block;height:100%;background:linear-gradient(90deg,#34d399,#3ddc84)}
+.rb{display:inline-block;padding:1px 7px;border-radius:8px;font-size:11px;font-weight:800;background:#065f46;color:#d1fae5;margin-left:4px}
+.rb.A{background:#1e40af}.rb.B{background:#9a3412}
+.tip{font-size:13px;color:#e6f2ff;background:#23496a;border-radius:12px;padding:9px 11px;margin:6px 0}
+`;
+ document.head.appendChild(st);
+})();
+const mkEl=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
+const btn=(t,c,fn)=>{const b=mkEl('button',c,t);b.onclick=fn;return b};
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+const fmtd=(n,d)=>n.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d});
+KIND.push({id:37,cat:'com',type:'office',name:'Банк',base:1500,v:6,st:['bank-1','bank-1','bank-1','bank-1','bank-1']});
+{const _stat=statText;statText=function(K,L){return K.id===37?'Банк: вклады, Bitcoin, акции, облигации · комиссии −'+(0.1*L).toFixed(1)+'% · ставки +'+3*L+'% · работ '+JOBS.office*L+' · доход +'+K.v*L+'/ход':_stat(K,L)}}
+
+/* ----- данные банка ----- */
+const STK=[
+ {id:'ENRG',name:'ЭнергоСеть',icon:'⚡',base:100,vol:.012,div:.012,q:()=>ELEC.ratio,txt:'Дорожает, когда в городе хватает электричества'},
+ {id:'AGRO',name:'АгроХолдинг',icon:'🌾',base:60,vol:.014,div:.012,q:()=>clamp(S.food/150,0,1),txt:'Зависит от запасов еды в городе'},
+ {id:'BULD',name:'СтройГрупп',icon:'🏗️',base:150,vol:.016,div:.010,q:()=>clamp(BLD/150,0,1),txt:'Растёт вместе с числом построек'},
+ {id:'TRDE',name:'ТоргСеть',icon:'🛒',base:80,vol:.013,div:.014,q:()=>clamp((stats.income||0)/1200,0,1),txt:'Зависит от прибыли города за ход'},
+ {id:'MEDI',name:'МедиСервис',icon:'🏥',base:120,vol:.011,div:.010,q:()=>COV.health,txt:'Дорожает при хорошем покрытии больницами'},
+ {id:'INDU',name:'ПромИнвест',icon:'🏭',base:90,vol:.015,div:.013,q:()=>clamp(S.goods/150,0,1),txt:'Зависит от запасов товаров на складах'}];
+const TERMS=[
+ {id:'d0',name:'До востребования',icon:'💧',ticks:0,total:0,rate:0.00015,note:'Снять можно в любой момент'},
+ {id:'d1',name:'5 минут',icon:'⏱️',ticks:100,total:0.02,note:'Без риска'},
+ {id:'d2',name:'30 минут',icon:'🕒',ticks:600,total:0.15,note:'Без риска'},
+ {id:'d3',name:'2 часа',icon:'🌙',ticks:2400,total:0.72,note:'Самая высокая ставка'}];
+const BNDS=[
+ {id:'gov',name:'Гособлигации',icon:'🏛️',rating:'AAA',term:300,coupon:0.005,def:0,rec:1,sale:0.98,note:'Надёжно, доходность ниже'},
+ {id:'corp',name:'Корпоративные «СтройГрупп»',icon:'🏢',rating:'A',term:600,coupon:0.008,def:0.04,rec:0.4,sale:0.93,note:'Риск дефолта 4%'},
+ {id:'junk',name:'Высокодоходные «НефтеПул»',icon:'🛢️',rating:'B',term:600,coupon:0.02,def:0.2,rec:0.1,sale:0.8,note:'Риск дефолта 20%'}];
+let BU={tab:'ov',amt:1000,term:'d1',stk:'ENRG',bnd:'gov'},BLD=0,lastCat='res';
+function BK(){
+ if(!S.bank)S.bank={};
+ const b=S.bank;
+ b.dep=b.dep||[];b.bnd=b.bnd||[];b.stk=b.stk||{};
+ b.btc=b.btc||{amt:0,cost:0,price:0,h:[],src:'',t:0,live:false};
+ for(const s of STK)if(!b.stk[s.id])b.stk[s.id]={n:0,cost:0,p:s.base,h:[s.base]};
+ return b;
+}
+function bankL(){let l=0;for(let i=0;i<N*N;i++)if(Kd[i]===37)l+=Lv[i];return l}
+const feeRate=()=>Math.max(0.002,0.012-0.001*bankL());
+const depMult=()=>1+Math.min(0.3,0.03*bankL());
+function worth(){
+ const b=BK();let dep=0,stk=0,bnd=0;
+ for(const d of b.dep)dep+=d.ticks===0?d.bal:d.amt;
+ for(const s of STK)stk+=b.stk[s.id].n*b.stk[s.id].p;
+ for(const x of b.bnd)bnd+=x.face;
+ const btc=b.btc.amt*(b.btc.price||0);
+ return {cash:S.money,dep,btc,stk,bnd,total:S.money+dep+btc+stk+bnd-S.loan};
+}
+function bankTick(){
+ const b=BK(),m=depMult();
+ BLD=0;for(let i=0;i<N*N;i++){const k=Kd[i];if(k&&KIND[k].type!=='road')BLD++}
+ const keep=[];
+ for(const d of b.dep){
+  if(d.ticks===0){d.bal+=d.bal*d.rate*d.m;keep.push(d);continue}
+  d.left--;
+  if(d.left<=0){const pay=d.amt*(1+d.total*d.m);S.money+=pay;msg('💰 Вклад закрыт: +'+fmt(pay-d.amt)+' процентов',4000)}
+  else keep.push(d);
+ }
+ b.dep=keep;
+ const bk=[];
+ for(const x of b.bnd){
+  x.left--;
+  if((x.term-x.left)%20===0)S.money+=x.face*x.coupon;
+  if(x.left<=0){
+   if(Math.random()<x.def){S.money+=x.face*x.rec;msg('📉 Дефолт по облигациям «'+x.name+'»! Возвращено '+Math.round(x.rec*100)+'%',6000)}
+   else{S.money+=x.face;msg('📜 Облигации погашены: '+fmt(x.face)+' 💰',4000)}
+  }else bk.push(x);
+ }
+ b.bnd=bk;
+ let div=0;
+ for(const s of STK){
+  const o=b.stk[s.id],q=clamp(s.q(),0,1),g=(Math.random()+Math.random()+Math.random()-1.5)*0.8;
+  const fair=s.base*(0.6+0.8*q);
+  o.p=clamp(o.p+(fair-o.p)*0.012+o.p*s.vol*g,s.base*0.25,s.base*4);
+  if(S.day%2===0){o.h.push(o.p);if(o.h.length>80)o.h.shift()}
+  if(S.day%20===0&&o.n>0)div+=o.n*o.p*s.div*(0.4+0.8*q);
+ }
+ if(div>0){S.money+=div;msg('💵 Дивиденды: +'+fmt(div),3500)}
+}
+{const _tick=tick;tick=function(){_tick();bankTick();if(view&&view.s==='bank'&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))refreshBank()}}
+function refreshBank(){const sh=$('sheet'),st=sh.scrollTop;drawSheet();sh.scrollTop=st}
+
+/* ----- реальный курс Bitcoin ----- */
+const ftj=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{const r=await fetch(u,{signal:c.signal});return await r.json()}finally{clearTimeout(t)}};
+async function fetchBTC(){
+ if(!S)return false;
+ const src=[
+  ['Coinbase',async()=>+(await ftj('https://api.coinbase.com/v2/prices/BTC-USD/spot')).data.amount],
+  ['CoinGecko',async()=>+(await ftj('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd')).bitcoin.usd],
+  ['Binance',async()=>+(await ftj('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT')).price]];
+ const bt=BK().btc;
+ for(const [name,f] of src){
+  try{
+   const p=await f();
+   if(p>1000&&p<5e6){bt.price=p;bt.src=name;bt.t=Date.now();bt.live=true;bt.h.push(p);if(bt.h.length>120)bt.h.shift();return true}
+  }catch(e){}
+ }
+ bt.live=false;return false;
+}
+setTimeout(()=>{if(S)fetchBTC()},3000);
+setInterval(()=>{if(S)fetchBTC().then(()=>{if(view&&view.s==='bank'&&BU.tab==='btc'&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))refreshBank()})},60000);
+
+/* ----- операции ----- */
+function openDeposit(){
+ const b=BK(),T=TERMS.find(t=>t.id===BU.term),amt=Math.min(BU.amt,S.money);
+ if(amt<100)return msg('Минимум 100 💰',2000);
+ S.money-=amt;
+ if(T.ticks===0)b.dep.push({t:T.id,name:T.name,ticks:0,bal:amt,amt,rate:T.rate,m:depMult()});
+ else b.dep.push({t:T.id,name:T.name,ticks:T.ticks,left:T.ticks,amt,total:T.total,m:depMult()});
+ msg('💰 Вклад открыт: '+fmt(amt),2500);refreshBank();
+}
+function closeDeposit(i){
+ const b=BK(),d=b.dep[i];if(!d)return;
+ if(d.ticks===0){S.money+=d.bal;msg('Снято '+fmt(d.bal)+' 💰',2500)}
+ else{S.money+=d.amt*0.98;msg('Досрочно: возвращено '+fmt(d.amt*0.98)+' 💰 (−2%, без процентов)',4000)}
+ b.dep.splice(i,1);refreshBank();
+}
+function buyBTC(){
+ const bt=BK().btc,spend=Math.min(BU.amt,S.money);
+ if(spend<10)return msg('Минимум 10 💰',2000);
+ const f=feeRate(),got=spend*(1-f)/bt.price;
+ S.money-=spend;bt.amt+=got;bt.cost+=spend;
+ msg('₿ Куплено '+fmtd(got,6)+' BTC',3000);refreshBank();
+}
+function sellBTC(p){
+ const bt=BK().btc;if(bt.amt<=0)return;
+ const a=bt.amt*p,get=a*bt.price*(1-feeRate());
+ S.money+=get;bt.cost*=(1-p);bt.amt-=a;if(p>=1){bt.amt=0;bt.cost=0}
+ msg('₿ Продано на '+fmt(get)+' 💰',3000);refreshBank();
+}
+function buyStock(){
+ const s=STK.find(x=>x.id===BU.stk),o=BK().stk[s.id],f=feeRate(),unit=o.p*(1+f);
+ const n=Math.floor(Math.min(BU.amt,S.money)/unit);
+ if(n<1)return msg('Не хватает на одну акцию',2000);
+ const cost=n*unit;S.money-=cost;o.n+=n;o.cost+=cost;
+ msg('📈 Куплено '+n+' акц. «'+s.name+'»',3000);refreshBank();
+}
+function sellStock(p){
+ const s=STK.find(x=>x.id===BU.stk),o=BK().stk[s.id];
+ const n=p>=1?o.n:Math.floor(o.n*p);if(n<1)return;
+ const get=n*o.p*(1-feeRate());
+ S.money+=get;o.cost*=(1-n/o.n);o.n-=n;if(o.n<=0){o.n=0;o.cost=0}
+ msg('📉 Продано '+n+' акц. на '+fmt(get)+' 💰',3000);refreshBank();
+}
+function buyBond(){
+ const B=BNDS.find(x=>x.id===BU.bnd),face=Math.floor(Math.min(BU.amt,S.money));
+ if(face<100)return msg('Минимум 100 💰',2000);
+ S.money-=face;
+ BK().bnd.push({id:B.id,name:B.name,rating:B.rating,face,coupon:B.coupon,term:B.term,left:B.term,def:B.def,rec:B.rec,sale:B.sale});
+ msg('📜 Куплены облигации на '+fmt(face),3000);refreshBank();
+}
+function sellBond(i){
+ const b=BK(),x=b.bnd[i];if(!x)return;
+ const get=x.face*x.sale;S.money+=get;b.bnd.splice(i,1);
+ msg('Облигации проданы досрочно: '+fmt(get)+' 💰',3000);refreshBank();
+}
+
+/* ----- компоненты интерфейса ----- */
+function spark(arr,w,h){
+ const c=document.createElement('canvas');c.width=w*2;c.height=h*2;c.style.width='100%';c.style.height=h+'px';
+ const g=c.getContext('2d');g.scale(2,2);
+ if(arr&&arr.length>1){
+  let mn=Math.min(...arr),mx=Math.max(...arr);if(mx-mn<1e-9){mx+=1;mn-=1}
+  const up=arr[arr.length-1]>=arr[0],col=up?'#4ade80':'#f87171';
+  const X=i=>i/(arr.length-1)*(w-4)+2,Y=v=>h-4-(v-mn)/(mx-mn)*(h-8);
+  g.beginPath();arr.forEach((v,i)=>{i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v))});
+  g.strokeStyle=col;g.lineWidth=1.8;g.stroke();
+  g.lineTo(X(arr.length-1),h);g.lineTo(X(0),h);g.closePath();
+  g.fillStyle=up?'rgba(74,222,128,0.14)':'rgba(248,113,113,0.14)';g.fill();
+ }
+ return c;
+}
+function amtRow(maxVal,upd){
+ const w=mkEl('div','amt'),inp=mkEl('input');
+ inp.type='text';inp.inputMode='decimal';inp.value=String(Math.round(BU.amt));
+ inp.oninput=()=>{BU.amt=Math.max(0,parseFloat(String(inp.value).replace(',','.'))||0);upd()};
+ w.appendChild(inp);
+ const ch=mkEl('div','chips');
+ for(const [t,f] of [['1 000',()=>1000],['5 000',()=>5000],['25%',()=>maxVal*.25],['50%',()=>maxVal*.5],['Всё',()=>maxVal]]){
+  ch.appendChild(btn(t,'',()=>{BU.amt=Math.max(0,Math.floor(f()));inp.value=String(BU.amt);upd()}));
+ }
+ w.appendChild(ch);
+ return w;
+}
+const tagOf=K=>{
+ const t=K.type;
+ if(t==='house')return '👥 '+K.v+' на ур.';
+ if(t==='shop')return '🛍 продаж '+K.v;
+ if(t==='fact')return '📦 товаров '+K.v;
+ if(t==='farm')return '🌾 еды '+K.v;
+ if(t==='store')return '🏚 склад +'+K.v;
+ if(t==='office')return K.id===37?'🏦 вклады, акции':'💼 +'+K.v+' в ход';
+ if(t==='service'){const s=SV[K.id];return s==='edu'?'🎓 налоги +':'🛡 радиус '+radiusOf(K,5).toFixed(0)+' кл.'}
+ if(t==='power')return '⚡ '+K.v+' на ур.';
+ if(t==='park')return '🌳 довольство +';
+ return '';
+};
+
+/* ----- меню «Строить» ----- */
+function drawBuildUI(v){
+ const sh=$('sheet');sh.innerHTML='';sh.style.display='block';
+ sh.appendChild(mkEl('div','grip'));
+ if(v.s==='detail')return drawDetail(v);
+ const cat=v.s==='kinds'?v.cat:lastCat;lastCat=cat;
+ const hd=mkEl('div','hd');hd.appendChild(mkEl('h3','','Строить'));hd.appendChild(btn('✕','x',closeSheet));sh.appendChild(hd);
+ const tabs=mkEl('div','tabs');
+ for(const c of CATS)tabs.appendChild(btn(c.icon+' '+c.name,'tab'+(c.id===cat?' on':''),()=>{
+  if(c.id==='road'){closeSheet();setTool({kid:1,level:1})}else openSheet({s:'kinds',cat:c.id});
+ }));
+ sh.appendChild(tabs);
+ setTimeout(()=>{for(const c of tabs.children)if(String(c.className).indexOf(' on')>=0)tabs.scrollLeft=Math.max(0,c.offsetLeft-70)},0);
+ const g=mkEl('div','g2');
+ for(const K of KIND.filter(k=>k&&k.cat===cat)){
+  const d=mkEl('div','card2'+(S.money<costOf(K,1)?' poor':''));
+  d.appendChild(prev(K,6,84));
+  d.appendChild(mkEl('b','',K.name));
+  d.appendChild(mkEl('div','tag',tagOf(K)));
+  d.appendChild(mkEl('div','price','от '+fmt(costOf(K,1))+' 💰'));
+  d.onclick=()=>openSheet({s:'detail',kid:K.id,level:1});
+  g.appendChild(d);
+ }
+ sh.appendChild(g);
+}
+function drawDetail(v){
+ const sh=$('sheet'),K=KIND[v.kid];
+ const hd=mkEl('div','hd');hd.appendChild(btn('‹','',()=>openSheet({s:'kinds',cat:K.cat})));hd.appendChild(mkEl('h3','',K.name));hd.appendChild(btn('✕','x',closeSheet));sh.appendChild(hd);
+ const pv=mkEl('div','bigpv');pv.appendChild(prev(K,v.level,130));sh.appendChild(pv);
+ const bx=mkEl('div','bbox');
+ bx.appendChild(mkEl('div','','<b>Уровень '+v.level+' из '+MAXL+'</b>'));
+ bx.appendChild(mkEl('div','mut',statText(K,v.level)));
+ const c=costOf(K,v.level);
+ bx.appendChild(mkEl('div','','Цена: <b style="color:#ffd166">'+fmt(c)+' 💰</b> <span class="mut">· у вас '+fmt(S.money)+'</span>'));
+ sh.appendChild(bx);
+ const lv=mkEl('div','lv');
+ for(let l=1;l<=MAXL;l++)lv.appendChild(btn(String(l),l===v.level?'on':'',()=>openSheet({s:'detail',kid:v.kid,level:l})));
+ sh.appendChild(lv);
+ sh.appendChild(btn('Построить · '+fmt(c)+' 💰','go',()=>{closeSheet();setTool({kid:v.kid,level:v.level})}));
+}
+
+/* ----- окно банка ----- */
+function drawBank(){
+ const sh=$('sheet');sh.innerHTML='';sh.style.display='block';
+ sh.appendChild(mkEl('div','grip'));
+ const hd=mkEl('div','hd');hd.appendChild(mkEl('h3','','🏦 Банк'));hd.appendChild(btn('✕','x',closeSheet));sh.appendChild(hd);
+ if(bankL()<=0){
+  const bx=mkEl('div','bbox','<h4>Нужно построить банк</h4><div class="mut">Банк открывает вклады, покупку Bitcoin по реальному курсу, акции с дивидендами и облигации. Уровень банка снижает комиссии и повышает ставки.</div>');
+  bx.appendChild(btn('Построить банк · '+fmt(costOf(KIND[37],1))+' 💰','go',()=>openSheet({s:'detail',kid:37,level:1})));
+  sh.appendChild(bx);return;
+ }
+ const w=worth();
+ sh.appendChild(mkEl('div','bsum','<div class="bl">Капитал</div><div class="bv">'+fmt(w.total)+' 💰</div><div class="bs">Наличные '+fmt(w.cash)+' · Вложено '+fmt(w.dep+w.btc+w.stk+w.bnd)+(S.loan>0?' · Кредит −'+fmt(S.loan):'')+'</div>'));
+ const tabs=mkEl('div','tabs');
+ for(const [id,t] of [['ov','📊 Обзор'],['dep','💰 Вклады'],['btc','₿ Bitcoin'],['stk','📈 Акции'],['bnd','📜 Облигации']])
+  tabs.appendChild(btn(t,'tab'+(BU.tab===id?' on':''),()=>{BU.tab=id;refreshBank()}));
+ sh.appendChild(tabs);
+ const body=mkEl('div','');sh.appendChild(body);
+ ({ov:bankOv,dep:bankDep,btc:bankBtc,stk:bankStk,bnd:bankBnd})[BU.tab](body);
+}
+function bankOv(body){
+ const b=BK(),w=worth(),m=depMult();
+ const parts=[['Наличные',w.cash,'#4aa3ff'],['Вклады',w.dep,'#34d399'],['Bitcoin',w.btc,'#f7931a'],['Акции',w.stk,'#a78bfa'],['Облигации',w.bnd,'#fbbf24']];
+ const tot=parts.reduce((s,p)=>s+p[1],0)||1;
+ const bx=mkEl('div','bbox','<h4>Структура капитала</h4>');
+ const bar=mkEl('div','stack');
+ for(const p of parts){const s=mkEl('span');s.style.cssText='display:block;height:100%;width:'+(p[1]/tot*100)+'%;background:'+p[2];bar.appendChild(s)}
+ bx.appendChild(bar);
+ for(const p of parts)bx.appendChild(mkEl('div','lg','<i style="background:'+p[2]+'"></i><span>'+p[0]+'</span><b>'+fmt(p[1])+'</b> <span class="mut" style="flex:none;width:44px;text-align:right">'+Math.round(p[1]/tot*100)+'%</span>'));
+ body.appendChild(bx);
+ let inc=0;
+ for(const d of b.dep)inc+=d.ticks===0?d.bal*d.rate*d.m:d.amt*d.total*d.m/d.ticks;
+ for(const x of b.bnd)inc+=x.face*x.coupon/20;
+ for(const s of STK){const o=b.stk[s.id];inc+=o.n*o.p*s.div*(0.4+0.8*clamp(s.q(),0,1))/20}
+ body.appendChild(mkEl('div','bbox','<h4>Доход от вложений</h4><div style="font-size:22px;font-weight:800;color:#6ee7a0">≈ +'+fmtd(inc,1)+' 💰 / ход</div><div class="mut">Ход = 3 секунды. Ставки банка ×'+fmtd(m,2)+', комиссия сделок '+fmtd(feeRate()*100,1)+'%. Bitcoin и рост акций сюда не входят.</div>'));
+ const tips=[];
+ if(w.cash>4000&&w.dep===0)tips.push('💡 Деньги простаивают. Вклад на 30 минут даёт +'+Math.round(0.15*m*100)+'% без риска.');
+ const cheap=STK.filter(s=>b.stk[s.id].p<s.base*0.8);
+ if(cheap.length)tips.push('📉 '+cheap.map(s=>s.name).join(', ')+' торгуются дешевле нормы. '+cheap[0].txt+'.');
+ if(ELEC.ratio<0.8)tips.push('⚡ В городе дефицит энергии — улучшите это, и акции ЭнергоСети вырастут.');
+ if(S.loan>0&&w.dep>S.loan)tips.push('💳 Вклады больше кредита (0,3% за ход) — можно погасить долг.');
+ if(!tips.length)tips.push('✅ Портфель сбалансирован. Загляните в «Акции»: цены меняются вместе с показателями города.');
+ for(const t of tips.slice(0,3))body.appendChild(mkEl('div','tip',t));
+}
+function bankDep(body){
+ const b=BK(),m=depMult();
+ if(b.dep.length){
+  const bx=mkEl('div','bbox','<h4>Мои вклады</h4>');
+  b.dep.forEach((d,i)=>{
+   const r=mkEl('div','row');
+   const left=mkEl('div','');left.style.flex='1';
+   if(d.ticks===0)left.innerHTML='<b>💧 '+d.name+'</b><div class="mut">Баланс '+fmt(d.bal)+' (+'+fmt(d.bal-d.amt)+')</div>';
+   else{
+    const pr=1-d.left/d.ticks;
+    left.innerHTML='<b>'+d.name+'</b> <span class="mut">'+fmt(d.amt)+' → '+fmt(d.amt*(1+d.total*d.m))+'</span><div class="prog"><span style="width:'+Math.round(pr*100)+'%"></span></div><div class="mut">осталось ≈ '+Math.ceil(d.left/20)+' мин</div>';
+   }
+   r.appendChild(left);r.appendChild(btn(d.ticks===0?'Снять':'Досрочно','x',()=>closeDeposit(i)));
+   bx.appendChild(r);
+  });
+  body.appendChild(bx);
+ }
+ const bx=mkEl('div','bbox','<h4>Открыть вклад</h4>');
+ for(const T of TERMS){
+  const o=mkEl('div','offer'+(BU.term===T.id?' on':''));
+  o.innerHTML='<div class="ic">'+T.icon+'</div><div class="tt"><b>'+T.name+'</b>'+T.note+'</div><div class="rt">'+(T.ticks===0?'+'+fmtd(T.rate*m*20*100,2)+'%<div class="mut">в минуту</div>':'+'+fmtd(T.total*m*100,1)+'%<div class="mut">за срок</div>')+'</div>';
+  o.onclick=()=>{BU.term=T.id;refreshBank()};
+  bx.appendChild(o);
+ }
+ const pvw=mkEl('div','pvw');
+ const upd=()=>{
+  const T=TERMS.find(t=>t.id===BU.term),a=Math.min(BU.amt,S.money);
+  pvw.innerHTML=T.ticks===0?'Положите '+fmt(a)+' 💰 — проценты капают каждый ход.':'Положите '+fmt(a)+' 💰, через '+(T.ticks/20)+' мин получите <b class="up">'+fmt(a*(1+T.total*m))+' 💰</b> (+'+fmt(a*T.total*m)+').';
+ };
+ bx.appendChild(amtRow(S.money,upd));bx.appendChild(pvw);upd();
+ bx.appendChild(btn('Открыть вклад','go',openDeposit));
+ body.appendChild(bx);
+}
+function bankBtc(body){
+ const b=BK(),bt=b.btc;if(!bt.price)bt.price=76900;
+ const tm=bt.t?new Date(bt.t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+ const bx=mkEl('div','bbox');
+ const top=mkEl('div','');top.style.cssText='display:flex;align-items:center;gap:10px';
+ top.innerHTML='<div style="font-size:34px;color:#f7931a">₿</div><div style="flex:1"><div class="mut">Bitcoin · 1 💰 = $1</div><div style="font-size:24px;font-weight:800">'+fmt(bt.price)+' 💰</div></div>';
+ const rf=btn('🔄','',()=>{rf.textContent='…';fetchBTC().then(()=>refreshBank())});
+ top.appendChild(rf);bx.appendChild(top);
+ bx.appendChild(mkEl('div','mut',bt.live?'🟢 Реальный курс · '+bt.src+' · '+tm:'🟠 Нет связи — показан последний известный курс'+(tm?' от '+tm:'')+'. Обновится автоматически.'));
+ bx.appendChild(spark(bt.h,320,70));
+ body.appendChild(bx);
+ const val=bt.amt*bt.price,pl=val-bt.cost,plp=bt.cost>0?pl/bt.cost*100:0;
+ const hb=mkEl('div','bbox','<h4>Ваш Bitcoin</h4><div style="font-size:20px;font-weight:800">'+fmtd(bt.amt,6)+' ₿</div><div class="mut">≈ '+fmt(val)+' 💰 · вложено '+fmt(bt.cost)+' · <span class="'+(pl>=0?'up':'dn')+'">'+(pl>=0?'+':'')+fmt(pl)+' ('+fmtd(plp,1)+'%)</span></div>');
+ if(bt.amt>0){
+  const ch=mkEl('div','chips');
+  for(const p of [.25,.5,1])ch.appendChild(btn('Продать '+Math.round(p*100)+'%','',()=>sellBTC(p)));
+  hb.appendChild(ch);
+ }
+ body.appendChild(hb);
+ const buy=mkEl('div','bbox','<h4>Купить Bitcoin</h4>');
+ const pvw=mkEl('div','pvw');
+ const upd=()=>{
+  const sp=Math.min(BU.amt,S.money),f=feeRate();
+  pvw.innerHTML='Потратите '+fmt(sp)+' 💰, комиссия '+fmt(sp*f)+' ('+fmtd(f*100,1)+'%) → получите <b class="up">'+fmtd(sp*(1-f)/bt.price,6)+' ₿</b>';
+ };
+ buy.appendChild(amtRow(S.money,upd));buy.appendChild(pvw);upd();
+ buy.appendChild(btn('Купить ₿','go',buyBTC));
+ body.appendChild(buy);
+}
+function bankStk(body){
+ const b=BK(),sel=STK.find(s=>s.id===BU.stk);
+ const bx=mkEl('div','bbox','<h4>Компании</h4>');
+ for(const s of STK){
+  const o=b.stk[s.id],first=o.h[0],ch=(o.p-first)/first*100;
+  const r=mkEl('div','stk'+(BU.stk===s.id?' on':''));
+  r.appendChild(mkEl('div','','<span style="font-size:24px">'+s.icon+'</span>'));
+  r.appendChild(mkEl('div','nm','<b>'+s.name+'</b>'+(o.n>0?o.n+' шт. ≈ '+fmt(o.n*o.p)+' 💰':s.id)));
+  const rt=mkEl('div','','<div style="text-align:right;font-weight:800">'+fmtd(o.p,1)+'</div><div class="'+(ch>=0?'up':'dn')+'" style="text-align:right;font-size:12px">'+(ch>=0?'+':'')+fmtd(ch,1)+'%</div>');
+  r.appendChild(rt);
+  r.onclick=()=>{BU.stk=s.id;refreshBank()};
+  bx.appendChild(r);
+ }
+ body.appendChild(bx);
+ const o=b.stk[sel.id],q=clamp(sel.q(),0,1),pl=o.n*o.p-o.cost;
+ const dv=sel.div*(0.4+0.8*q)*100;
+ const d=mkEl('div','bbox','<h4>'+sel.icon+' '+sel.name+'</h4><div class="mut">'+sel.txt+'. Сейчас показатель: '+Math.round(q*100)+'%.</div>');
+ d.appendChild(spark(o.h,320,64));
+ d.appendChild(mkEl('div','mut','Дивиденды раз в минуту: ≈ '+fmtd(dv,2)+'% от цены · у вас '+o.n+' шт.'+(o.n>0?' · <span class="'+(pl>=0?'up':'dn')+'">'+(pl>=0?'+':'')+fmt(pl)+'</span>':'')));
+ const pvw=mkEl('div','pvw');
+ const upd=()=>{
+  const f=feeRate(),unit=o.p*(1+f),n=Math.floor(Math.min(BU.amt,S.money)/unit);
+  pvw.innerHTML='Цена '+fmtd(o.p,1)+' + комиссия '+fmtd(f*100,1)+'% → купите <b class="up">'+n+' шт.</b> на '+fmt(n*unit)+' 💰';
+ };
+ d.appendChild(amtRow(S.money,upd));d.appendChild(pvw);upd();
+ d.appendChild(btn('Купить акции','go',buyStock));
+ if(o.n>0){
+  const ch=mkEl('div','chips');
+  for(const p of [.25,.5,1])ch.appendChild(btn('Продать '+Math.round(p*100)+'%','',()=>sellStock(p)));
+  d.appendChild(ch);
+ }
+ body.appendChild(d);
+}
+function bankBnd(body){
+ const b=BK();
+ const bx=mkEl('div','bbox','<h4>Облигации</h4><div class="mut">Купон выплачивается раз в минуту, номинал возвращается в конце срока.</div>');
+ for(const B of BNDS){
+  const tot=B.coupon*(B.term/20)*100;
+  const o=mkEl('div','offer'+(BU.bnd===B.id?' on':''));
+  o.innerHTML='<div class="ic">'+B.icon+'</div><div class="tt"><b>'+B.name+'<span class="rb '+(B.rating==='AAA'?'':B.rating)+'">'+B.rating+'</span></b>Срок '+(B.term/20)+' мин · купон '+fmtd(B.coupon*100,1)+'%/мин · '+B.note+'</div><div class="rt">+'+fmtd(tot,0)+'%<div class="mut">за срок</div></div>';
+  o.onclick=()=>{BU.bnd=B.id;refreshBank()};
+  bx.appendChild(o);
+ }
+ const pvw=mkEl('div','pvw');
+ const upd=()=>{
+  const B=BNDS.find(x=>x.id===BU.bnd),a=Math.floor(Math.min(BU.amt,S.money));
+  pvw.innerHTML='Купите на '+fmt(a)+' 💰 → купоны ≈ '+fmt(a*B.coupon)+' 💰/мин, всего +'+fmt(a*B.coupon*B.term/20)+' 💰. '+(B.def>0?'Риск дефолта '+Math.round(B.def*100)+'% (вернут '+Math.round(B.rec*100)+'%).':'Без риска.');
+ };
+ bx.appendChild(amtRow(S.money,upd));bx.appendChild(pvw);upd();
+ bx.appendChild(btn('Купить облигации','go',buyBond));
+ body.appendChild(bx);
+ if(b.bnd.length){
+  const mb=mkEl('div','bbox','<h4>Мои облигации</h4>');
+  b.bnd.forEach((x,i)=>{
+   const r=mkEl('div','row'),l=mkEl('div','');l.style.flex='1';
+   l.innerHTML='<b>'+x.name+'</b><span class="rb '+(x.rating==='AAA'?'':x.rating)+'">'+x.rating+'</span><div class="mut">'+fmt(x.face)+' 💰 · купон '+fmt(x.face*x.coupon)+'/мин · осталось ≈ '+Math.ceil(x.left/20)+' мин</div><div class="prog"><span style="width:'+Math.round((1-x.left/x.term)*100)+'%"></span></div>';
+   r.appendChild(l);r.appendChild(btn('Продать','x',()=>sellBond(i)));
+   mb.appendChild(r);
+  });
+  body.appendChild(mb);
+ }
+}
+
+/* ----- подключение к игре ----- */
+{
+ const _ds=drawSheet;
+ drawSheet=function(){
+  const v=view;
+  if(v&&(v.s==='cats'||v.s==='kinds'||v.s==='detail'))return drawBuildUI(v);
+  if(v&&v.s==='bank')return drawBank();
+  _ds();
+  if(v&&v.s==='info'&&Kd[v.cell]===37){
+   const b=btn('🏦 Открыть банк','go',()=>openSheet({s:'bank'}));
+   $('sheet').appendChild(b);
+  }
+ };
+}
+buildBar=function(){
+ const bar=$('bar');bar.innerHTML='';
+ const add=(ico,lab,fn,cls)=>{const b=mkEl('button','dk '+(cls||''),'<i>'+ico+'</i><span>'+lab+'</span>');b.onclick=fn;bar.appendChild(b)};
+ add('🏗','Строить',()=>openSheet({s:'cats'}),'main');
+ add('🏦','Банк',()=>openSheet({s:'bank'}));
+ add('🔨','Снос',()=>setTool(tool&&tool.demo?null:{demo:true}),tool&&tool.demo?'on':'');
+ add('💳','Налоги',()=>openSheet({s:'fin'}));
+ add('🎯','Центр',home);
+ add('＋','',()=>zoomBy(1.6),'sm');
+ add('－','',()=>zoomBy(1/1.6),'sm');
+};
  
 start();
 </script></body></html>
