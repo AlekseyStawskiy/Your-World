@@ -27,6 +27,7 @@ button.x{background:#a33}
 </style></head><body>
 <canvas id="c"></canvas><div id="top"></div><div id="msg"></div><div id="tb"></div><div id="sheet"></div><div id="bar"></div>
 <script src="art.js"></script>
+<script src="style.js"></script>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand();}catch(e){}}
 const N=96,SAVE='magnat_v2',TICK=3000,HS=30,MAXL=10;
@@ -39,61 +40,6 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let msgT=0;function msg(t,ms){$('msg').textContent=t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$('msg').textContent='',ms)}
 function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
-
-const F={};
-async function loadSheets(){
- for(const s of ['cityTiles_sheet','sheet_allCars']){
-  const xml=await (await fetch(s+'.xml')).text();
-  const doc=new DOMParser().parseFromString(xml,'text/xml');
-  const img=new Image();img.src=s+'.png';await img.decode();
-  for(const n of doc.getElementsByTagName('*')){
-   if(n.getAttribute('x')===null||n.getAttribute('width')===null)continue;
-   const name=(n.getAttribute('name')||'').replace('.png','');
-   F[name]={name,img,x:+n.getAttribute('x'),y:+n.getAttribute('y'),w:+n.getAttribute('width'),h:+n.getAttribute('height')};
-  }
- }
-}
-
-const roadBy={};
-const BAD=['000','002','003','006','036','056','057','058','064','065'].map(i=>'cityTiles_'+i);
-function analyze(){
- const best={};
- const oc=document.createElement('canvas');
- const ox=oc.getContext('2d',{willReadFrequently:true});
- for(const k in F){
-  if(!k.startsWith('cityTiles_'))continue;
-  const f=F[k];
-  if(f.w<130||f.w>134||f.h<95||f.h>125)continue;
-  oc.width=f.w;oc.height=f.h;ox.clearRect(0,0,f.w,f.h);
-  ox.drawImage(f.img,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
-  const d=ox.getImageData(0,0,f.w,f.h).data;
-  const asph=(cx,cy)=>{let c=0,t=0;
-   for(let yy=-2;yy<=2;yy++)for(let xx=-2;xx<=2;xx++){
-    const px=Math.round(cx)+xx,py=Math.round(cy)+yy;
-    if(px<0||py<0||px>=f.w||py>=f.h)continue;
-    const i=(py*f.w+px)*4,r=d[i],g=d[i+1],b=d[i+2],a=d[i+3];
-    const mx=Math.max(r,g,b),mn=Math.min(r,g,b);t++;
-    if(a>200&&mx<135&&mn>35&&mx-mn<18)c++;}
-   return t>0&&c/t>0.5};
-  let white=0,col=0;
-  for(let i=0;i<d.length;i+=4){
-   if(d[i+3]<200)continue;
-   const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-   if(mn>228&&mx-mn<12)white++;else if(b>r+40||(g>r+30&&g>b+30))col++;
-  }
-  const cx=f.w/2,cy=33+(f.h-101);
-  let m=0;
-  if(asph(cx+28,cy-14))m|=1;
-  if(asph(cx+28,cy+14))m|=2;
-  if(asph(cx-28,cy+14))m|=4;
-  if(asph(cx-28,cy-14))m|=8;
-  const cm=asph(cx,cy);
-  if(m===0&&!cm)continue;
-  const score=white*0.05+col*0.05+Math.abs(f.h-101)*3+(cm?0:5)+(BAD.includes(k)?1000:0);
-  if(!best[m]||score<best[m].score)best[m]={f,score};
- }
- for(const m in best)roadBy[m]=best[m].f;
-}
 
 /* ===== Рельеф ===== */
 const E=new Uint8Array(N*N),WT=new Uint8Array(N*N);
@@ -113,9 +59,25 @@ function genTerrain(seed){
   if(dd<=9){WT[i]=0;E[i]=1}
   else if(dd<=15){const t=(dd-9)/6;if(WT[i]){WT[i]=0;E[i]=1}else E[i]=Math.max(0,Math.round(1+(E[i]-1)*t))}
  }
+ buildDecor();
 }
+const DECT=new Uint8Array(N*N);
 const zAt=(x,y)=>(x<0||y<0||x>=N||y>=N)?-1.5*HS:(WT[x+y*N]?-0.5:E[x+y*N])*HS;
 const nearWater=(x,y)=>{for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N&&WT[a+b*N])return true}return false};
+function buildDecor(){
+ const C=N/2;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const i=x+y*N;DECT[i]=0;
+  if(WT[i])continue;
+  const dd=Math.max(Math.abs(x-C),Math.abs(y-C));if(dd<=9)continue;
+  const f=vnoise(x/7,y/7,55),p=f>0.55?0.5:0.06;
+  if(hash(x,y,99)>p)continue;
+  const e=E[i],t=hash(x,y,3);
+  let type=e>=5?4:(t<0.38?0:t<0.6?1:t<0.78?2:t<0.92?3:4);
+  if(e===0&&nearWater(x,y)&&type===1)type=3;
+  DECT[i]=type+1;
+ }
+}
 const TOP=['#d9c98c','#6cae56','#5fa24d','#54933f','#7f8d6a','#9a9a8e','#e9edf2'];
 const SIDE=['#a98a58','#7b5b3a','#6e5236','#625a3a','#6e6e66','#85857c','#b8c0cc'];
 
@@ -126,10 +88,15 @@ function drawTerrain(x,y){
  const side=w?'#2a6b9c':SIDE[e];
  if(zr<z){ctx.fillStyle=side;ctx.beginPath();ctx.moveTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx,sy+66-zr);ctx.lineTo(sx+66,sy+33-zr);ctx.closePath();ctx.fill()}
  if(zl<z){ctx.fillStyle=side;ctx.globalAlpha=0.85;ctx.beginPath();ctx.moveTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.lineTo(sx-66,sy+33-zl);ctx.lineTo(sx,sy+66-zl);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
- const col=w?(((x+y)&1)?'#3f86bd':'#3b7fb7'):(e===0&&nearWater(x,y)?TOP[0]:TOP[e===0?1:e]);
- ctx.fillStyle=col;ctx.strokeStyle=col;ctx.lineWidth=1;
- ctx.beginPath();ctx.moveTo(sx,ty);ctx.lineTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.closePath();ctx.fill();ctx.stroke();
- if(!w&&((x*7+y*13)%3===0)){ctx.fillStyle='rgba(0,0,0,0.04)';ctx.fill()}
+ const v=(x*7+y*13)%4;
+ let t;
+ if(w)t=STYLE.water((v+Math.floor(performance.now()/1500+(x+y)*0.2))%3);
+ else{
+  const sand=e===0&&nearWater(x,y);
+  const kind=sand?'sand':(e>=6?'snow':(e>=4?'rock':'grass'));
+  t=STYLE.ground(kind,sand?TOP[0]:TOP[e===0?1:e],v);
+ }
+ ctx.drawImage(t.c,0,0,t.c.width,t.c.height,sx+t.ox,ty+33+t.oy,t.w,t.h);
 }
 
 /* ===== Каталог построек ===== */
@@ -282,24 +249,23 @@ const ZMIN=0.15,ZMAX=2.4;
 function zoomAt(nz,fx,fy){nz=clamp(nz,ZMIN,ZMAX);const r=nz/cam.z;cam.x=(fx-W/2)-((fx-W/2)-cam.x)*r;cam.y=(fy-H/2)-((fy-H/2)-cam.y)*r;cam.z=nz}
 function zoomBy(f){zt={z:clamp((zt?zt.z:cam.z)*f,ZMIN,ZMAX),fx:W/2,fy:H/2}}
 function home(){const C=N/2;cam.x=0;cam.y=-((C+C)*33+33-zAt(C,C))*cam.z}
-function drawF(f,sx,sy,z){
- const bottom=sy+33+f.w/4+35-z;
- ctx.drawImage(f.img,f.x,f.y,f.w,f.h,Math.round(sx-f.w/2),Math.round(bottom-f.h),f.w,f.h);
-}
-function procRoad(sx,sy,m,z){
- const cx=sx,cy=sy+33-z;
- const P=[[33,-16.5],[33,16.5],[-33,16.5],[-33,-16.5]];
- ctx.strokeStyle='#555';ctx.lineWidth=22;ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,cy);ctx.stroke();
- for(let i=0;i<4;i++)if(m&(1<<i)){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+P[i][0],cy+P[i][1]);ctx.stroke();}
-}
 function drawCell(x,y){
  drawTerrain(x,y);
- const i=x+y*N,k=Kd[i];if(!k||WT[i])return;
- const K=KIND[k],L=Lv[i],sx=(x-y)*66,sy=(x+y)*33,z=zAt(x,y);
+ const i=x+y*N,k=Kd[i];if(WT[i])return;
+ const sx=(x-y)*66,sy=(x+y)*33,z=zAt(x,y);
+ if(!k){
+  const d=DECT[i];
+  if(d){
+   const tr=STYLE.tree(d-1,Math.floor(hash(x,y,7)*3));
+   ctx.drawImage(tr.c,0,0,tr.c.width,tr.c.height,sx+tr.ox+(hash(x,y,11)-.5)*36,sy+33-z+tr.oy+(hash(x,y,13)-.5)*14,tr.w,tr.h);
+  }
+  return;
+ }
+ const K=KIND[k],L=Lv[i];
  if(K.type==='road'){
   const m=(isRoad(x,y-1)?1:0)|(isRoad(x+1,y)?2:0)|(isRoad(x,y+1)?4:0)|(isRoad(x-1,y)?8:0);
-  if(roadBy[m])drawF(roadBy[m],sx,sy,z);else procRoad(sx,sy,m,z);
+  const rc=STYLE.road(m);
+  ctx.drawImage(rc.c,0,0,rc.c.width,rc.c.height,sx+rc.ox,sy-z+33+rc.oy,rc.w,rc.h);
   return;
  }
  const cx=sx,cy=sy+33-z,im=getImg(stageOf(K,L));
@@ -329,7 +295,8 @@ function drawCell(x,y){
  }
 }
 
-const CT=['taxi','police','garbage','ambulance'];
+const CT=['sedan','sedan','sedan','taxi','police','van','garbage','ambulance','bus'];
+const COLS={sedan:['#c0392b','#2980b9','#27ae60','#8e44ad','#e67e22','#ecf0f1','#34495e'],taxi:['#f2c230'],police:['#f2f4f7'],van:['#e8e1d0','#6fa8dc','#d9534f'],garbage:['#3c8f4d'],ambulance:['#f7f7f7'],bus:['#2e8b57','#2f6fb0']};
 let cars=[];
 const nbRoads=(x,y)=>DIRS.filter(([dx,dy])=>isRoad(x+dx,y+dy)).map(([dx,dy])=>[x+dx,y+dy]);
 function spawnCar(){
@@ -337,7 +304,8 @@ function spawnCar(){
  do{x=Math.floor(Math.random()*N);y=Math.floor(Math.random()*N);tries++}while(!(isRoad(x,y)&&nbRoads(x,y).length)&&tries<400);
  if(tries>=400)return;
  const nb=nbRoads(x,y),[tx,ty]=nb[Math.floor(Math.random()*nb.length)];
- cars.push({type:CT[Math.floor(Math.random()*CT.length)],x,y,tx,ty,p:0,sp:0.9+Math.random()*0.6});
+ const ty2=CT[Math.floor(Math.random()*CT.length)],cl=COLS[ty2];
+ cars.push({type:ty2,col:cl[Math.floor(Math.random()*cl.length)],x,y,tx,ty,p:0,sp:0.9+Math.random()*0.6});
 }
 let roadCount=0,roadTimer=0;
 function updateCars(dt){
@@ -361,10 +329,12 @@ function updateCars(dt){
 function dirName(dx,dy){return dx===1?'SE':dx===-1?'NW':dy===1?'SW':'NE'}
 function drawCar(c){
  const fx=c.x+(c.tx-c.x)*c.p,fy=c.y+(c.ty-c.y)*c.p;
- const f=F[c.type+'_'+dirName(c.tx-c.x,c.ty-c.y)];if(!f)return;
+ const dn=dirName(c.tx-c.x,c.ty-c.y),sp=STYLE.car(c.type,c.col,dn);
+ const d=0.12,off=dn==='SE'?[0,d]:dn==='NW'?[0,-d]:dn==='SW'?[-d,0]:[d,0];
+ const u=fx+off[0],v=fy+off[1];
  const z=zAt(c.x,c.y)+(zAt(c.tx,c.ty)-zAt(c.x,c.y))*c.p;
- const sx=(fx-fy)*66,cy=(fx+fy)*33+33-z,s=1.4;
- ctx.drawImage(f.img,f.x,f.y,f.w,f.h,sx-f.w*s/2,cy+6-f.h*s,f.w*s,f.h*s);
+ const sx=(u-v)*66,cy=(u+v)*33+33-z;
+ ctx.drawImage(sp.c,0,0,sp.c.width,sp.c.height,sx+sp.ox,cy+sp.oy,sp.w,sp.h);
 }
 function visRange(){
  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
@@ -589,7 +559,6 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)save()})
 
 async function start(){
  try{
-  await loadSheets();analyze();
   if(!load())fresh();
   const n=Math.min(1200,Math.floor((Date.now()-S.last)/TICK));
   if(n>3){const m0=S.money;for(let i=0;i<n;i++)tick();msg('Пока вас не было: '+n+' ходов, '+(S.money>=m0?'+':'')+Math.round(S.money-m0)+' монет',6000)}
