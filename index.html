@@ -2025,4 +2025,30 @@ function patchBar(){
 new MutationObserver(patchBar).observe($('bar'),{childList:true});
 patchBar();
 })(); 
+ /* ===== ЗДАНИЯ РОВНО ПО КЛЕТКЕ ===== */
+(function(){
+const FIT=1.0,BASEW=440;
+const NC={};
+function norm(im){
+ const w=im.naturalWidth,h=im.naturalHeight;
+ const t=document.createElement('canvas');t.width=w;t.height=h;
+ const g=t.getContext('2d');g.drawImage(im,0,0);
+ let d;try{d=g.getImageData(0,0,w,h).data}catch(e){return im}
+ let x0=w,x1=-1,y0=h,y1=-1;
+ for(let y=0;y<h;y++){for(let x=0;x<w;x++){if(d[(y*w+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}}
+ if(x1<0)return im;
+ const bw=x1-x0+1,bh=y1-y0+1,sc=BASEW*FIT/bw;
+ const c=document.createElement('canvas');
+ c.width=Math.round(BASEW*FIT);c.height=Math.max(1,Math.round(bh*sc));
+ const cg=c.getContext('2d');cg.imageSmoothingQuality='high';
+ cg.drawImage(t,x0,y0,bw,bh,0,0,c.width,c.height);
+ c.naturalWidth=c.width;c.naturalHeight=c.height;
+ return c;
+}
+const _gi=getImg;
+getImg=function(name){
+ const im=_gi(name);if(!im)return null;
+ return NC[name]||(NC[name]=norm(im));
+};
+})();
 </script></body></html>
