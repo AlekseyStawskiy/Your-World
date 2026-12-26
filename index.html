@@ -4044,4 +4044,267 @@ document.head.appendChild(css);
  });
 }
 })(); 
+/* ===== КРИПТОЦЕНТР: реальные курсы, майнинг, городская монета ===== */
+(function(){
+if(window._cc)return;window._cc=1;
+const RATE=1,TICK=3000,FEE=0.01;
+const COINS=[
+ {id:'BTC',name:'Bitcoin',icon:'🟠',gid:'bitcoin',pid:'btc-bitcoin',def:49500,stake:0},
+ {id:'ETH',name:'Ethereum',icon:'🔷',gid:'ethereum',pid:'eth-ethereum',def:1590,stake:0.00004},
+ {id:'USDT',name:'Tether',icon:'💵',gid:'tether',pid:'usdt-tether',def:1,stake:0,stable:1},
+ {id:'USDC',name:'USD Coin',icon:'🔵',gid:'usd-coin',pid:'usdc-usd-coin',def:1,stake:0,stable:1},
+ {id:'BNB',name:'BNB',icon:'🟡',gid:'binancecoin',pid:'bnb-binance-coin',def:468,stake:0.00003},
+ {id:'XRP',name:'XRP',icon:'⚪',gid:'ripple',pid:'xrp-xrp',def:0.82,stake:0},
+ {id:'SOL',name:'Solana',icon:'🟣',gid:'solana',pid:'sol-solana',def:60,stake:0.00005},
+ {id:'TRX',name:'TRON',icon:'🔴',gid:'tron',pid:'trx-tron',def:0.25,stake:0.00003},
+ {id:'DOGE',name:'Dogecoin',icon:'🐕',gid:'dogecoin',pid:'doge-dogecoin',def:0.1,stake:0},
+ {id:'HYPE',name:'Hyperliquid',icon:'🟢',gid:'hyperliquid',pid:'hype-hyperliquid',def:25,stake:0},
+ {id:'YWC',name:'Your World Coin',icon:'🏙',city:1,stake:0.00004}];
+const byId={};COINS.forEach(c=>byId[c.id]=c);
+const CID=KIND.length;
+KIND.push({id:CID,cat:'com',type:'crypto',name:'Криптоцентр',base:2500000,v:1,st:['city_offices_a-1']});
+try{JOBS.crypto=15;UPK.crypto=20;DEM.crypto=4;FBT.crypto='shop'}catch(e){}
+{const _st=statText;statText=function(K,L){return K.type==='crypto'?'Биржа, майнинг и городская монета · рабочих мест 15 · содержание 20/ход':_st(K,L)}}
+{const _m=msg;msg=function(t,ms){if(typeof t==='string'&&t.indexOf('📰 ')===0)return;return _m(t,ms)}}
+
+function st(){
+ if(!S.cc)S.cc={p:{},x:{},h:{},q:{},s:{},t:Date.now(),n:0,m:{rigs:0,hash:0,cool:0,pool:0,coin:'BTC'},mig:0,ft:0,src:'нет данных',live:0};
+ const c=S.cc;
+ COINS.forEach(k=>{if(c.x[k.id]==null)c.x[k.id]=0;if(c.q[k.id]==null)c.q[k.id]=0;if(c.s[k.id]==null)c.s[k.id]=0;if(!c.h[k.id])c.h[k.id]=[];if(!k.city&&c.p[k.id]==null)c.p[k.id]=k.def});
+ return c;
+}
+const cityBase=()=>Math.max(50,100+((stats&&stats.pop)||0)*0.2+((stats&&stats.income)||0)/50+Math.max(0,S.money)/40000);
+const price=id=>{const k=byId[id],c=st();return (k.city?cityBase():c.p[id]*RATE)*Math.exp(c.x[id])};
+const usdOf=id=>{const k=byId[id];return k.city?null:st().p[id]};
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*v)};
+
+/* майнинг */
+const M={rigBase:10000000,rigG:1.1,yield:600,elec:60,maxRigs:30,
+ up:{hash:{n:'Хэшрейт',d:'+15% к добыче за уровень',base:20000000,g:1.5,max:10},
+     cool:{n:'Охлаждение',d:'−8% к расходу энергии за уровень',base:10000000,g:1.45,max:8},
+     pool:{n:'Майнинг-пул',d:'+5% к добыче за уровень',base:30000000,g:1.7,max:5}}};
+const rigCost=n=>Math.round(M.rigBase*Math.pow(M.rigG,n)/1000)*1000;
+const upCost=(k,l)=>Math.round(M.up[k].base*Math.pow(M.up[k].g,l)/1000)*1000;
+function mining(){
+ const m=st().m,n=m.rigs;
+ if(!n)return {gross:0,elec:0};
+ return {gross:n*M.yield*(1+0.15*m.hash)*(1+0.05*m.pool)/(1+0.015*n),elec:n*M.elec*(1-0.08*m.cool)};
+}
+function hasCenter(){for(let i=0;i<N*N;i++)if(Kd[i]===CID&&conn(i%N,(i/N)|0))return true;return false}
+
+function step(c,has){
+ for(const k of COINS){
+  const vol=k.stable?0.0002:k.city?0.003:0.001,rev=k.city?0.02:0.05;
+  c.x[k.id]+=-rev*c.x[k.id]+vol*gauss();
+  if(k.stake&&c.s[k.id]>0)c.s[k.id]*=1+k.stake;
+ }
+ if(has&&c.m.rigs>0){
+  const mi=mining();
+  if(S.money>=mi.elec){S.money-=mi.elec;const pr=price(c.m.coin);if(pr>0)c.q[c.m.coin]+=mi.gross/pr}
+ }
+ c.n++;
+ if(c.n%10===0)for(const k of COINS){const h=c.h[k.id];h.push(price(k.id));if(h.length>120)h.shift()}
+}
+async function fetchPrices(){
+ const c=st();let ok=0;
+ try{
+  const ids=COINS.filter(k=>k.gid).map(k=>k.gid).join(',');
+  const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids='+ids+'&vs_currencies=usd');
+  if(r.ok){const j=await r.json();COINS.forEach(k=>{const v=k.gid&&j[k.gid]&&j[k.gid].usd;if(v>0){c.p[k.id]=v;ok++}});if(ok)c.src='CoinGecko'}
+ }catch(e){}
+ if(!ok){
+  await Promise.all(COINS.filter(k=>k.pid).map(async k=>{try{const r=await fetch('https://api.coinpaprika.com/v1/tickers/'+k.pid);const j=await r.json();const v=j&&j.quotes&&j.quotes.USD&&j.quotes.USD.price;if(v>0){c.p[k.id]=v;ok++}}catch(e){}}));
+  if(ok)c.src='CoinPaprika';
+ }
+ if(ok)c.live=Date.now();
+}
+let dummy=null;
+function ensure(){
+ const d=Object.getOwnPropertyDescriptor(S,'cx');
+ if(d&&d.get)return;
+ const old=S.cx,c=st();
+ if(old&&old.q&&!c.mig){
+  const ob={USDT:1000,ETH:30000,BNB:8000,SOL:4000,DOGE:50};
+  for(const id in ob){const u=(old.q[id]||0)+(old.s[id]||0);if(u>0){const val=u*ob[id]*Math.exp((old.x&&old.x[id])||0);c.q[id]+=val*0.99/price(id)}}
+  c.mig=1;
+ }
+ dummy={x:{},h:{},q:{},s:{},t:Date.now(),n:0};
+ try{Object.defineProperty(S,'cx',{get(){return dummy},set(v){},configurable:true,enumerable:false})}catch(e){}
+}
+{const _tk=tick;tick=function(){
+ try{
+  ensure();
+  const c=st(),now=Date.now();
+  let n=Math.floor((now-c.t)/TICK);if(n<1)n=1;if(n>300)n=300;
+  c.t=now;
+  const has=hasCenter();
+  for(let i=0;i<n;i++)step(c,has);
+  if(now-c.ft>120000){c.ft=now;fetchPrices()}
+ }catch(e){}
+ _tk();
+}}
+
+/* интерфейс */
+const fm=n=>fmt(Math.floor(n));
+const fu=u=>u>=100?u.toFixed(2):u>=1?u.toFixed(3):u>=0.001?u.toFixed(5):u.toFixed(8);
+const pf=p=>p>=100?fmt(Math.round(p)):p>=1?p.toFixed(2):p.toFixed(4);
+const css=document.createElement('style');
+css.textContent='#ccx{position:fixed;left:0;top:0;right:0;bottom:0;z-index:29000;display:none;flex-direction:column;background:#0d1b2a;color:#fff;font-family:sans-serif;touch-action:pan-y}'
++'#ccx .h{display:flex;align-items:center;gap:8px;padding:10px}#ccx .h b{flex:1;font-size:19px}'
++'#ccx .t{display:flex;gap:6px;padding:0 10px 6px}#ccx .t button{flex:1}#ccx .t button.on{background:#d98c1f}'
++'#ccx .b{flex:1;overflow-y:auto;padding:6px 10px 24px}'
++'#ccx .r{display:flex;align-items:center;gap:8px;background:#16304a;border-radius:12px;padding:10px;margin:6px 0}'
++'#ccx .r .n{flex:1}#ccx .up{color:#5dffa0}#ccx .dn{color:#ff7a7a}#ccx small{color:#9fb6cc}'
++'#ccx .box{background:#16304a;border-radius:12px;padding:10px;margin:8px 0}'
++'#ccx .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}#ccx .chips button{padding:9px 12px}'
++'#ccx button.g{background:#2e9b57;font-weight:bold}#ccx button.rd{background:#a33}#ccx button:disabled{opacity:.45}';
+document.head.appendChild(css);
+const root=document.createElement('div');root.id='ccx';document.body.appendChild(root);
+let cur=null,tab='ex',timer=0;
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function spark(cv,arr,w,h){
+ cv.width=w*2;cv.height=h*2;cv.style.width=w+'px';cv.style.height=h+'px';
+ const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+ if(arr.length<2)return;
+ const mn=Math.min(...arr),mx=Math.max(...arr),d=(mx-mn)||mx*0.001||1;
+ g.strokeStyle=arr[arr.length-1]>=arr[0]?'#5dffa0':'#ff7a7a';g.lineWidth=3;g.beginPath();
+ arr.forEach((v,i)=>{const x=i/(arr.length-1)*cv.width,y=cv.height-6-(v-mn)/d*(cv.height-12);i?g.lineTo(x,y):g.moveTo(x,y)});
+ g.stroke();
+}
+const chg=id=>{const h=st().h[id];if(h.length<2)return 0;const a=h[Math.max(0,h.length-31)];return (price(id)/a-1)*100};
+function findOld(){
+ const out=[];
+ const scan=(o,path,dep)=>{
+  if(!o||typeof o!=='object'||dep>2)return;
+  for(const k of Object.keys(o)){
+   if(dep===0&&(k==='cc'||k==='cx'||k==='cas'))continue;
+   const v=o[k],p=path?path+'.'+k:k;
+   if(typeof v==='number'&&v>0&&/btc|bitcoin|биткоин/i.test(k)&&!/price|rate|prc|курс|цен|hist|last|avg|buy|cost/i.test(k))out.push({o,k,p,v});
+   else if(v&&typeof v==='object'&&!Array.isArray(v))scan(v,p,dep+1);
+  }
+ };
+ try{scan(S,'',0)}catch(e){}
+ return out;
+}
+function render(){
+ const c=st();root.innerHTML='';
+ const hd=el('div','h');hd.appendChild(el('b','','🪙 Криптоцентр'));
+ const x=el('button','rd','✕');x.onclick=close;hd.appendChild(x);root.appendChild(hd);
+ const tb=el('div','t');
+ for(const [k,l] of [['ex','Биржа'],['mi','Майнинг']]){const b=el('button',tab===k?'on':'',l);b.onclick=()=>{tab=k;cur=null;render()};tb.appendChild(b)}
+ root.appendChild(tb);
+ const body=el('div','b');root.appendChild(body);
+ if(tab==='mi')renderMining(body,c);else renderEx(body,c);
+}
+function renderEx(body,c){
+ const pv=COINS.reduce((s,k)=>s+(c.q[k.id]+c.s[k.id])*price(k.id),0);
+ const live=c.live&&Date.now()-c.live<600000;
+ const hb=el('div','box','💰 '+fm(S.money)+' · портфель '+fm(pv)+' 💰 · комиссия 1%\nКурс: '+(live?'реальный ('+c.src+')':'реальный курс пока не загружен — используется последний известный')+' · 1 $ = '+RATE+' 💰');
+ hb.style.whiteSpace='pre-line';body.appendChild(hb);
+ if(!cur){
+  const old=findOld();
+  for(const f of old){
+   const bx=el('div','box','🏦 В банке найден биткоин: '+f.p+' = '+f.v+'. Перенести в Криптоцентр?');
+   const r=el('div','chips');
+   const a=el('button','g','Как BTC (штуки)');a.onclick=()=>{c.q.BTC+=f.v;f.o[f.k]=0;try{save()}catch(e){}render()};
+   const b=el('button','','Как 💰 (по курсу)');b.onclick=()=>{c.q.BTC+=f.v*(1-FEE)/price('BTC');f.o[f.k]=0;try{save()}catch(e){}render()};
+   r.appendChild(a);r.appendChild(b);bx.appendChild(r);body.appendChild(bx);
+  }
+  for(const k of COINS){
+   const r=el('div','r');r.onclick=()=>{cur=k.id;render()};
+   r.appendChild(el('div','',k.icon));
+   const n=el('div','n');n.appendChild(el('b','',k.id+' · '+pf(price(k.id))+' 💰'));
+   const ch=chg(k.id);
+   n.appendChild(el('div',ch>=0?'up':'dn',(ch>=0?'+':'')+ch.toFixed(2)+'% · у вас '+fu(c.q[k.id]+c.s[k.id])));
+   if(k.city)n.appendChild(el('small','','Курс растёт вместе с городом'));
+   r.appendChild(n);const cv=el('canvas');r.appendChild(cv);body.appendChild(r);spark(cv,c.h[k.id],80,34);
+  }
+ }else{
+  const k=byId[cur],p=price(cur);
+  const bk=el('button','','‹ Назад');bk.onclick=()=>{cur=null;render()};body.appendChild(bk);
+  body.appendChild(el('h3','',k.icon+' '+k.name+' ('+k.id+')'));
+  const big=el('div','',pf(p)+' 💰');big.style.cssText='font-size:30px;font-weight:900';big.id='ccp';body.appendChild(big);
+  const u=usdOf(cur);body.appendChild(el('small','',u?('Реальный курс: $'+(u>=1?u.toFixed(2):u.toFixed(4))):'Курс городской монеты: зависит от населения, дохода и казны'));
+  const cv=el('canvas');cv.style.cssText='width:100%;max-width:360px;display:block';body.appendChild(cv);
+  spark(cv,c.h[cur],Math.min(360,(root.clientWidth||360)-20),140);
+  const inf=el('div','box');
+  inf.innerHTML='У вас: <b>'+fu(c.q[cur])+'</b> '+k.id+(k.stake?' · в стейкинге: <b>'+fu(c.s[cur])+'</b>':'')+'<br>Стоимость: '+fm((c.q[cur]+c.s[cur])*p)+' 💰';
+  body.appendChild(inf);
+  body.appendChild(el('div','','Купить на сумму:'));
+  const br=el('div','chips');
+  for(const m of [1000,10000,100000,1000000,0]){
+   const b=el('button','g',m?fmt(m):'Всё');
+   b.onclick=()=>{const spend=m?m:Math.floor(S.money);if(spend<100||spend>S.money){msg('Не хватает денег',1500);return}S.money-=spend;c.q[cur]+=spend*(1-FEE)/price(cur);render()};
+   br.appendChild(b);
+  }
+  body.appendChild(br);
+  body.appendChild(el('div','','Продать:'));
+  const sr=el('div','chips');
+  for(const f of [0.25,0.5,1]){
+   const b=el('button','rd',Math.round(f*100)+'%');
+   b.onclick=()=>{const un=c.q[cur]*f;if(un<=0)return msg('Нечего продавать',1500);c.q[cur]-=un;S.money+=un*price(cur)*(1-FEE);render()};
+   sr.appendChild(b);
+  }
+  body.appendChild(sr);
+  if(k.stake){
+   body.appendChild(el('div','','Стейкинг: +'+(k.stake*1200*100).toFixed(1)+'% в час к вложенным монетам'));
+   const tr=el('div','chips');
+   const a=el('button','g','В стейкинг всё');a.onclick=()=>{c.s[cur]+=c.q[cur];c.q[cur]=0;render()};
+   const b=el('button','','Снять всё');b.onclick=()=>{c.q[cur]+=c.s[cur];c.s[cur]=0;render()};
+   tr.appendChild(a);tr.appendChild(b);body.appendChild(tr);
+  }
+ }
+}
+function renderMining(body,c){
+ const m=c.m,mi=mining();
+ const net=(mi.gross-mi.elec);
+ body.appendChild(el('div','box','💰 '+fm(S.money)));
+ const bx=el('div','box');
+ bx.style.whiteSpace='pre-line';
+ bx.textContent='⛏ Ферм: '+m.rigs+' из '+M.maxRigs+'\nДобыча: '+fm(mi.gross*1200)+' 💰 в час (в монете '+m.coin+')\nЭнергия: −'+fm(mi.elec*1200)+' 💰 в час\nЧистая выгода: '+(net>=0?'+':'')+fm(net*1200)+' 💰 в час\nРаботает только при построенном Криптоцентре рядом с дорогой. Чем больше ферм, тем сложнее добыча каждой.';
+ body.appendChild(bx);
+ body.appendChild(el('div','','Добывать монету:'));
+ const cr=el('div','chips');
+ for(const k of COINS){if(k.stable)continue;const b=el('button',m.coin===k.id?'g':'',k.id);b.onclick=()=>{m.coin=k.id;render()};cr.appendChild(b)}
+ body.appendChild(cr);
+ const rc=rigCost(m.rigs);
+ const buy=el('button','g','⛏ Купить ферму · '+fmt(rc)+' 💰');buy.disabled=m.rigs>=M.maxRigs||S.money<rc;
+ buy.onclick=()=>{if(m.rigs>=M.maxRigs||S.money<rc)return;S.money-=rc;m.rigs++;render()};
+ body.appendChild(buy);
+ body.appendChild(el('h3','','Улучшения'));
+ for(const key of Object.keys(M.up)){
+  const u=M.up[key],lv=m[key],cost=upCost(key,lv);
+  const r=el('div','box');
+  r.appendChild(el('b','',u.n+' · ур. '+lv+'/'+u.max));r.appendChild(el('br'));r.appendChild(el('small','',u.d));
+  const b=el('button','g',lv>=u.max?'Максимум':'Улучшить · '+fmt(cost)+' 💰');b.style.display='block';b.style.marginTop='6px';
+  b.disabled=lv>=u.max||S.money<cost;
+  b.onclick=()=>{if(lv>=u.max||S.money<cost)return;S.money-=cost;m[key]++;render()};
+  r.appendChild(b);body.appendChild(r);
+ }
+}
+function open(){root.style.display='flex';cur=null;render();clearInterval(timer);timer=setInterval(()=>{if(root.style.display==='none')return;const p=document.getElementById('ccp');if(cur&&p)p.textContent=pf(price(cur))+' 💰';else if(!cur)render()},4000)}
+function close(){root.style.display='none';clearInterval(timer)}
+window.YWCC={open,close,price,COINS};
+
+/* вход в здание, скрытие улучшения и старого биткоина в банке */
+{
+ const _ds=drawSheet;
+ drawSheet=function(){
+  _ds();
+  try{
+   const sh=$('sheet');
+   if(view&&view.s==='info'&&Kd[view.cell]===CID){
+    for(const b of sh.querySelectorAll('button'))if(/Улучш/.test(b.textContent))b.remove();
+    const b=document.createElement('button');b.className='big';b.textContent='🪙 Войти в криптоцентр';b.style.cssText='width:100%;margin:8px 0;padding:14px;font-size:17px';
+    b.onclick=()=>{closeSheet();open()};
+    sh.insertBefore(b,sh.children[1]||null);
+   }else{
+    for(const ch of Array.from(sh.children)){const t=ch.textContent||'';if(t.length<400&&/bitcoin|биткоин|btc/i.test(t))ch.style.display='none'}
+   }
+  }catch(e){}
+ };
+}
+{const _bb=buildBar;buildBar=function(){_bb();try{for(const b of Array.from($('bar').children))if(b.textContent==='🪙')b.remove()}catch(e){}}}
+try{buildBar()}catch(e){}
+})(); 
 </script></body></html>
