@@ -2870,4 +2870,208 @@ A.betBar=function(init,cb){
  for(const b of $('sheet').querySelectorAll('button'))if(/Улучш/.test(b.textContent))b.remove();
 }catch(e){}}}
 })();
+/* ===== КАЗИНО, ЧАСТЬ 2: блэкджек и ракета ===== */
+(function(){
+if(!window.YWC||window.YWC._p2)return;
+YWC._p2=1;
+const rnd=YWC.api.rnd;
+const css=document.createElement('style');
+css.textContent=
+'#cas .win{min-height:26px}'
++'.hand{display:flex;justify-content:center;gap:4px;min-height:92px;margin:4px 0;flex-wrap:wrap}'
++'.pc{width:58px;height:84px;border-radius:9px;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:21px;box-shadow:0 3px 8px rgba(0,0,0,.6);animation:cdeal .3s}'
++'.pc.rd{color:#c0152a}'
++'.pc.back{background:repeating-linear-gradient(45deg,#7a1020,#7a1020 6px,#a52035 6px,#a52035 12px);border:2px solid #fff;color:transparent}'
++'.pc.flip{animation:cflip .45s}'
++'@keyframes cdeal{from{transform:translateY(-40px) scale(.7);opacity:0}to{transform:none;opacity:1}}'
++'@keyframes cflip{from{transform:rotateY(90deg)}to{transform:rotateY(0)}}'
++'.tot{color:#e8c98a;font-size:14px;min-height:18px}'
++'.mult{font-size:46px;font-weight:900;color:#fff;text-shadow:0 0 14px #ff9a1f;min-height:56px}'
++'.mult.boom{color:#ff6b6b;text-shadow:0 0 16px #f00}';
+document.head.appendChild(css);
+{const o=new MutationObserver(()=>{const b=document.querySelector('#cas .cst .cbox b');if(b&&/уровень/.test(b.textContent))b.textContent='Казино'});
+ o.observe(document.querySelector('#cas .cst'),{childList:true})}
+
+/* ---------- БЛЭКДЖЕК ---------- */
+{
+ const SU=['♠','♥','♦','♣'],RK=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+ const draw=()=>({r:Math.floor(rnd()*13),s:Math.floor(rnd()*4)});
+ const val=c=>c.r===0?11:Math.min(10,c.r+1);
+ function score(h){let t=0,a=0;for(const c of h){t+=val(c);if(c.r===0)a++}while(t>21&&a>0){t-=10;a--}return {t,soft:a>0}}
+ function outcome(p,d,bet){
+  const pt=score(p).t,dt=score(d).t,pBJ=p.length===2&&pt===21,dBJ=d.length===2&&dt===21;
+  if(pt>21)return {ret:0,txt:'Перебор'};
+  if(pBJ&&!dBJ)return {ret:bet*2.5,txt:'БЛЭКДЖЕК!'};
+  if(dBJ&&!pBJ)return {ret:0,txt:'У дилера блэкджек'};
+  if(pBJ&&dBJ)return {ret:bet,txt:'Ничья'};
+  if(dt>21)return {ret:bet*2,txt:'Дилер перебрал'};
+  if(pt>dt)return {ret:bet*2,txt:'Победа'};
+  if(pt===dt)return {ret:bet,txt:'Ничья'};
+  return {ret:0,txt:'Дилер выиграл'};
+ }
+ function dealerPlay(d,p){const pt=score(p).t;if(pt>21)return;if(p.length===2&&pt===21)return;while(score(d).t<17)d.push(draw())}
+ YWC._bj={score,outcome,draw,val};
+ let live=null;
+ YWC.add({id:'bj',icon:'🃏',name:'Блэкджек',note:'Выплата 3:2 · казино ≈1%',
+  stop(){if(live)live()},
+  render(st,A){
+   const wrap=document.createElement('div');wrap.style.textAlign='center';
+   const mkd=(c)=>{const d=document.createElement('div');d.className=c;return d};
+   const dT=mkd('tot'),dBox=mkd('hand'),pBox=mkd('hand'),pT=mkd('tot'),out=mkd('win');
+   dT.textContent='Дилер';pT.textContent='Вы';
+   wrap.appendChild(dT);wrap.appendChild(dBox);wrap.appendChild(pBox);wrap.appendChild(pT);wrap.appendChild(out);
+   const bb=A.betBar(500);wrap.appendChild(bb.el);
+   const deal=document.createElement('button');deal.className='gold';deal.textContent='РАЗДАТЬ';wrap.appendChild(deal);
+   const row=mkd('chips');row.style.justifyContent='center';row.style.display='none';
+   const mkb=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.className='gold';b.style.fontSize='15px';b.onclick=f;row.appendChild(b);return b};
+   const bHit=mkb('Ещё',()=>hit()),bStand=mkb('Хватит',()=>finish()),bDbl=mkb('Удвоить',()=>dbl());
+   wrap.appendChild(row);
+   let g=null;
+   const cardEl=(c,hidden)=>{const d=mkd('pc'+(hidden?' back':(c.s===1||c.s===2?' rd':'')));if(!hidden)d.innerHTML='<span>'+RK[c.r]+'</span><span>'+SU[c.s]+'</span>';return d};
+   const add=(box,c,hidden)=>box.appendChild(cardEl(c,hidden));
+   const updP=()=>{pT.textContent='Вы: '+score(g.p).t+(g.bet?' · ставка '+fmt(g.bet):'')};
+   const ui=play=>{deal.style.display=play?'none':'';bb.el.style.display=play?'none':'';row.style.display=play?'flex':'none'};
+   const buttons=on=>{bHit.disabled=bStand.disabled=!on;bDbl.disabled=!on||g.p.length!==2||S.money<g.bet};
+   deal.onclick=async()=>{
+    if(g)return;
+    const bet=bb.get();if(!A.take(bet))return;
+    g={bet,p:[draw(),draw()],d:[draw(),draw()],busy:true,done:false};
+    live=()=>{if(!g||g.done)return;g.done=true;dealerPlay(g.d,g.p);const o=outcome(g.p,g.d,g.bet);A.give(o.ret);g=null;live=null};
+    out.textContent='';out.className='win';dBox.innerHTML='';pBox.innerHTML='';dT.textContent='Дилер';
+    ui(true);buttons(false);
+    add(pBox,g.p[0]);await A.sleep(280);add(dBox,g.d[0]);await A.sleep(280);add(pBox,g.p[1]);await A.sleep(280);add(dBox,null,true);await A.sleep(280);
+    if(!g||g.done)return;
+    updP();dT.textContent='Дилер: '+val(g.d[0]);
+    g.busy=false;
+    if(score(g.p).t===21||(val(g.d[0])>=10&&score(g.d).t===21)){finish();return}
+    buttons(true);
+   };
+   async function hit(){
+    if(!g||g.busy||g.done)return;
+    g.busy=true;buttons(false);
+    const c=draw();g.p.push(c);add(pBox,c);updP();await A.sleep(350);
+    if(!g||g.done)return;
+    g.busy=false;
+    if(score(g.p).t>=21){finish();return}
+    buttons(true);
+   }
+   async function dbl(){
+    if(!g||g.busy||g.done||g.p.length!==2)return;
+    if(!A.take(g.bet))return;
+    g.bet*=2;g.busy=true;buttons(false);
+    const c=draw();g.p.push(c);add(pBox,c);updP();await A.sleep(450);
+    if(!g||g.done)return;
+    finish();
+   }
+   async function finish(){
+    if(!g||g.done)return;
+    g.done=true;g.busy=true;buttons(false);
+    const my=g;
+    const hid=dBox.lastChild;
+    if(hid){const e=cardEl(my.d[1]);e.className+=' flip';dBox.replaceChild(e,hid)}
+    dT.textContent='Дилер: '+score(my.d).t;
+    await A.sleep(500);
+    const need=!(score(my.p).t>21||(my.p.length===2&&score(my.p).t===21));
+    if(need){while(score(my.d).t<17){const c=draw();my.d.push(c);add(dBox,c);dT.textContent='Дилер: '+score(my.d).t;await A.sleep(550)}}
+    const o=outcome(my.p,my.d,my.bet);
+    A.give(o.ret);
+    const net=Math.floor(o.ret)-my.bet;
+    out.textContent=o.txt+' · '+(net>0?'+':'')+fmt(net)+' 💰';
+    out.className=net<0?'win lose':'win';
+    if(net>0&&my.p.length===2&&score(my.p).t===21)A.toast('🃏 Блэкджек! Выплата 3:2',2500);
+    g=null;live=null;ui(false);
+   }
+   st.appendChild(wrap);
+  }
+ });
+}
+
+/* ---------- РАКЕТА (КРАШ) ---------- */
+{
+ const G=0.12;
+ function crashPoint(u){let cp=Math.floor(97/(1-u))/100;if(cp<1)cp=1;return Math.min(cp,10000)}
+ YWC._crash={crashPoint};
+ let live=null;
+ YWC.add({id:'crash',icon:'🚀',name:'Ракета',note:'Заберите до взрыва · отдача 97%',
+  stop(){if(live)live(true)},
+  render(st,A){
+   const wrap=document.createElement('div');wrap.style.textAlign='center';
+   const mult=document.createElement('div');mult.className='mult';mult.textContent='×1.00';wrap.appendChild(mult);
+   const cv=document.createElement('canvas');cv.width=640;cv.height=400;cv.style.cssText='width:100%;max-width:340px;background:rgba(0,0,0,.35);border:1px solid #d4a017;border-radius:14px';wrap.appendChild(cv);
+   const g=cv.getContext('2d');
+   const out=document.createElement('div');out.className='win';wrap.appendChild(out);
+   const hist=document.createElement('div');hist.className='hist';hist.style.justifyContent='center';wrap.appendChild(hist);
+   const bb=A.betBar(500);wrap.appendChild(bb.el);
+   let auto=0;
+   const ar=document.createElement('div');ar.className='chips';ar.style.justifyContent='center';
+   const abtn=[];
+   for(const [t,v] of [['Авто: нет',0],['×1.5',1.5],['×2',2],['×5',5],['×10',10]]){
+    const b=document.createElement('button');b.textContent=t;b.onclick=()=>{auto=v;abtn.forEach(x=>x[0].style.background=x[1]===v?'#b07d0c':'')};
+    ar.appendChild(b);abtn.push([b,v]);
+   }
+   abtn[0][0].style.background='#b07d0c';
+   wrap.appendChild(ar);
+   const btn=document.createElement('button');btn.className='gold';btn.textContent='СТАРТ';wrap.appendChild(btn);
+   let run=null,raf=0;
+   function paint(m,t,boom){
+    g.clearRect(0,0,640,400);
+    const tmax=Math.max(8,t*1.1),mmax=Math.max(2,m*1.15),L=Math.log(mmax);
+    const X=tt=>40+tt/tmax*560,Y=mm=>360-Math.log(mm)/L*320;
+    g.strokeStyle='rgba(255,255,255,.15)';g.lineWidth=1;
+    for(let i=0;i<=4;i++){g.beginPath();g.moveTo(40,360-i*80);g.lineTo(620,360-i*80);g.stroke()}
+    g.strokeStyle=boom?'#ff6b6b':'#ffb02e';g.lineWidth=6;g.lineCap='round';g.beginPath();
+    for(let i=0;i<=60;i++){const tt=t*i/60,mm=Math.exp(G*tt);i?g.lineTo(X(tt),Y(mm)):g.moveTo(X(tt),Y(mm))}
+    g.stroke();
+    g.font='44px sans-serif';g.textAlign='center';g.fillText(boom?'💥':'🚀',X(t),Y(m)+8);
+   }
+   function addHist(cp){
+    const s=document.createElement('span');s.textContent='×'+cp.toFixed(2);s.style.background=cp>=2?'#1b7f3a':'#6b1b2e';
+    hist.insertBefore(s,hist.firstChild);while(hist.children.length>10)hist.removeChild(hist.lastChild);
+   }
+   function reset(){run=null;live=null;btn.textContent='СТАРТ';btn.disabled=false;bb.el.style.display=''}
+   function crash(){
+    if(!run||run.done)return;
+    run.done=true;cancelAnimationFrame(raf);
+    paint(run.cp,run.T,true);
+    mult.textContent='×'+run.cp.toFixed(2);mult.className='mult boom';
+    out.textContent='💥 Взрыв · −'+fmt(run.bet)+' 💰';out.className='win lose';
+    addHist(run.cp);reset();
+   }
+   function cash(silent){
+    if(!run||run.done)return;
+    const t=(performance.now()-run.t0)/1000;
+    if(t>=run.T){crash();return}
+    let m=Math.floor(Math.exp(G*t)*100)/100;
+    if(auto&&m>auto)m=auto;
+    run.done=true;cancelAnimationFrame(raf);
+    const win=Math.floor(run.bet*m);A.give(win);
+    mult.textContent='×'+m.toFixed(2);mult.className='mult';
+    out.textContent='✅ Забрали ×'+m.toFixed(2)+' · +'+fmt(win-run.bet)+' 💰';out.className='win';
+    paint(m,t,false);reset();
+   }
+   function loop(){
+    if(!run||run.done)return;
+    const t=(performance.now()-run.t0)/1000,m=Math.exp(G*t);
+    if(t>=run.T){crash();return}
+    if(auto&&m>=auto){cash();return}
+    mult.textContent='×'+m.toFixed(2);
+    btn.textContent='ЗАБРАТЬ +'+fmt(Math.floor(run.bet*m));
+    paint(m,t,false);
+    raf=requestAnimationFrame(loop);
+   }
+   btn.onclick=()=>{
+    if(run){cash();return}
+    const bet=bb.get();if(!A.take(bet))return;
+    const cp=crashPoint(rnd());
+    run={bet,cp,T:Math.log(cp)/G,t0:performance.now(),done:false};
+    live=s=>cash(s);
+    out.textContent='';out.className='win';mult.className='mult';bb.el.style.display='none';
+    raf=requestAnimationFrame(loop);
+   };
+   paint(1,0,false);
+   st.appendChild(wrap);
+  }
+ });
+}
+})(); 
 </script></body></html>
