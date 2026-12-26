@@ -1,281 +1,284 @@
-
-
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Экономический магнат</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#0f1720);--tx:var(--tg-theme-text-color,#e8eef5);--card:var(--tg-theme-secondary-bg-color,#1a2530);--btn:var(--tg-theme-button-color,#2ea6ff);--bt:var(--tg-theme-button-text-color,#fff)}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:10px;max-width:560px;margin:auto}
-.top{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.card{background:var(--card);border-radius:12px;padding:10px;margin:6px 0}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
-button{background:var(--btn);color:var(--bt);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
-button:disabled{opacity:.4}h3{margin:12px 0 4px}small{opacity:.75}
-.tabs{display:flex;gap:6px}.tabs button{flex:1;background:var(--card);color:var(--tx)}.tabs button.on{background:var(--btn);color:var(--bt)}
-#log{font-size:12px;opacity:.8;max-height:90px;overflow:auto}
-#stage{position:relative;height:52vh;min-height:300px;margin-top:6px;border-radius:14px;overflow:hidden;background:linear-gradient(#8fd3ff,#e9f8ff)}
-#stage canvas{display:block;width:100%;height:100%;touch-action:none}
-#hint{position:absolute;left:8px;bottom:6px;font-size:11px;color:#234;background:rgba(255,255,255,.6);padding:2px 8px;border-radius:8px;pointer-events:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#4f8a4f;font-family:sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#top{position:fixed;top:0;left:0;right:0;background:rgba(15,25,35,.88);color:#fff;font-size:13px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:2px 12px}
+#msg{position:fixed;top:64px;left:8px;right:8px;color:#fff;font-size:12px;text-shadow:0 0 3px #000;pointer-events:none}
+#bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,25,35,.92);display:flex;flex-wrap:wrap;gap:4px;padding:6px;justify-content:center}
+button{background:#2f5d8a;color:#fff;border:0;border-radius:6px;padding:8px 9px;font-size:13px}
+button.on{background:#d98c1f}
 </style></head><body>
-<div class="top">
-<div class="card">💰 <b id="money"></b><br><small id="inc"></small></div>
-<div class="card">👥 <b id="pop"></b><br><small id="happy"></small></div>
-<div class="card">🌾 Зерно: <b id="grain"></b></div>
-<div class="card">📦 Товары: <b id="goods"></b></div>
-</div>
-<div class="tabs"><button data-t="map" class="on">Карта</button><button data-t="market">Рынок</button><button data-t="bank">Банк</button></div>
-<div id="stage"><div id="hint">1 палец — двигать · 2 пальца — зум и поворот</div></div>
-<div id="view"></div>
-<h3>События</h3><div class="card" id="log"></div>
-<script type="module">
-const tg=window.Telegram&&Telegram.WebApp;
-if(tg){tg.ready();tg.expand();try{tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}
-let THREE=null;try{THREE=await import('three')}catch(e){}
+<canvas id="c"></canvas><div id="top"></div><div id="msg"></div><div id="bar"></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand();}catch(e){}}
+const N=16,SAVE='magnat_v1',TICK=3000;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
+function resize(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr}
+addEventListener('resize',resize);resize();
 const $=id=>document.getElementById(id);
-const OFFLINE_CAP=12*3600,KEY='magnate_v4',N=32,CH=4,NC=N/CH,MAXL=5;
-const T={
- field:{n:'Поле',i:'🌾',base:50,d:l=>`+${l} зерна/с`},
- factory:{n:'Завод',i:'🏭',base:200,d:l=>`до ${(0.8*l).toFixed(1)} товара/с из зерна`},
- house:{n:'Дом',i:'🏠',base:120,d:l=>`+${10*l} жителей`}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let msgT=0;function msg(t,ms){$('msg').textContent=t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$('msg').textContent='',ms)}
+
+const F={};
+async function loadSheets(){
+ for(const s of ['cityTiles_sheet','buildingTiles_sheet','sheet_allCars']){
+  const xml=await (await fetch(s+'.xml')).text();
+  const doc=new DOMParser().parseFromString(xml,'text/xml');
+  const img=new Image();img.src=s+'.png';await img.decode();
+  for(const n of doc.getElementsByTagName('*')){
+   if(n.getAttribute('x')===null||n.getAttribute('width')===null)continue;
+   const name=(n.getAttribute('name')||'').replace('.png','');
+   F[name]={img,x:+n.getAttribute('x'),y:+n.getAttribute('y'),w:+n.getAttribute('width'),h:+n.getAttribute('height')};
+  }
+ }
+}
+
+const roadBy={};
+function analyze(){
+ const best={};
+ const oc=document.createElement('canvas');
+ const ox=oc.getContext('2d',{willReadFrequently:true});
+ for(const k in F){
+  if(!k.startsWith('cityTiles_'))continue;
+  const f=F[k];
+  if(f.w<130||f.w>134||f.h<95||f.h>125)continue;
+  oc.width=f.w;oc.height=f.h;ox.clearRect(0,0,f.w,f.h);
+  ox.drawImage(f.img,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
+  const d=ox.getImageData(0,0,f.w,f.h).data;
+  const asph=(cx,cy)=>{let c=0,t=0;
+   for(let yy=-2;yy<=2;yy++)for(let xx=-2;xx<=2;xx++){
+    const px=Math.round(cx)+xx,py=Math.round(cy)+yy;
+    if(px<0||py<0||px>=f.w||py>=f.h)continue;
+    const i=(py*f.w+px)*4,r=d[i],g=d[i+1],b=d[i+2],a=d[i+3];
+    const mx=Math.max(r,g,b),mn=Math.min(r,g,b);t++;
+    if(a>200&&mx<135&&mn>35&&mx-mn<18)c++;}
+   return t>0&&c/t>0.5};
+  let white=0,col=0;
+  for(let i=0;i<d.length;i+=4){
+   if(d[i+3]<200)continue;
+   const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+   if(mn>228&&mx-mn<12)white++;else if(b>r+40||(g>r+30&&g>b+30))col++;
+  }
+  const cx=f.w/2,cy=33+(f.h-101);
+  let m=0;
+  if(asph(cx+28,cy-14))m|=1;
+  if(asph(cx+28,cy+14))m|=2;
+  if(asph(cx-28,cy+14))m|=4;
+  if(asph(cx-28,cy-14))m|=8;
+  const cm=asph(cx,cy);
+  if(m===0&&!cm)continue;
+  const score=white*0.05+col*0.05+Math.abs(f.h-101)*3+(cm?0:5);
+  if(!best[m]||score<best[m].score)best[m]={f,score};
+ }
+ for(const m in best)roadBy[m]=best[m].f;
+}
+
+const TY={ROAD:1,HOUSE:2,SHOP:3,FACT:4,PARK:5};
+const COST={1:20,2:200,3:300,4:500,5:100};
+const B='buildingTiles_';
+const SPR={
+ 2:[14,21,22,29,30,36,37].map(i=>B+String(i).padStart(3,'0')),
+ 3:[1,2,3,4,9,10,12,26,28,34].map(i=>B+String(i).padStart(3,'0')),
+ 4:[B+'105',B+'112'],
+ 5:['cityTiles_067']
 };
-const UPK={field:0.1,factory:0.4,house:0};
-const def=()=>({t:Date.now(),money:150,grain:0,goods:0,debt:0,seed:Math.random()*1000|0,
- b:{[15*N+14]:{t:'field',l:1},[14*N+15]:{t:'house',l:1}},
- owned:[3*NC+3,3*NC+4,4*NC+3,4*NC+4],price:{grain:2,goods:8},tax:0.1,rnd:Math.random()*1e9|0,log:[]});
-let S;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}S=S||def();
-let sel=-1,tab='map';
-function rng(){S.rnd=(S.rnd*1664525+1013904223)>>>0;return S.rnd/4294967296}
-const blds=()=>Object.values(S.b);
-const tot=t=>blds().reduce((a,c)=>a+(c.t==t?c.l:0),0);
-const cnt=t=>blds().filter(c=>c.t==t).length;
-const buildCost=t=>Math.ceil(T[t].base*Math.pow(1.12,cnt(t)));
-const upCost=c=>Math.ceil(T[c.t].base*Math.pow(1.9,c.l));
-const chunkOf=idx=>Math.floor(Math.floor(idx/N)/CH)*NC+Math.floor((idx%N)/CH);
-const isOwned=idx=>S.owned.includes(chunkOf(idx));
-const chunkCost=()=>Math.ceil(300*Math.pow(1.5,S.owned.length-4));
-function chunkAdj(c){const cx=Math.floor(c/NC),cy=c%NC;
- return S.owned.some(o=>{const ox=Math.floor(o/NC),oy=o%NC;return Math.abs(ox-cx)+Math.abs(oy-cy)==1})}
-const pop=()=>10+tot('house')*10;
-const happy=()=>Math.max(0,Math.min(1,1.2-S.tax*3-Math.max(0,pop()-tot('field')*12)/200));
-function log(m){S.log.unshift(new Date().toLocaleTimeString()+' '+m);S.log=S.log.slice(0,30)}
-function netRate(){return pop()*S.tax*happy()*0.5-(tot('field')*UPK.field+tot('factory')*UPK.factory)}
-function step(dt){
- S.grain+=tot('field')*dt;
- const c=Math.min(tot('factory')*0.8*dt,S.grain);S.grain-=c;S.goods+=c;
- S.money+=netRate()*dt;S.debt+=S.debt*0.0000008*dt*60;
+let S=null;
+function fresh(){
+ const s={money:5000,goods:20,loan:0,tax:10,day:0,price:12,last:Date.now(),
+  t:new Array(N*N).fill(0),v:new Array(N*N).fill(0)};
+ const put=(x,y,t)=>{s.t[x+y*N]=t;s.v[x+y*N]=Math.floor(Math.random()*9)};
+ for(let x=4;x<=11;x++)put(x,8,1);
+ for(let y=5;y<=11;y++)put(8,y,1);
+ put(7,7,2);put(9,7,2);put(7,9,3);put(9,9,4);put(6,7,5);
+ return s;
 }
-function priceTick(){
- for(const k of ['grain','goods']){const base=k=='grain'?2:8;
-  S.price[k]+=(base-S.price[k])*0.15+(rng()-0.5)*base*0.2;S.price[k]=Math.max(base*0.4,Math.min(base*2.5,S.price[k]))}
- if(rng()<0.04){const k=rng()<.5?'grain':'goods';S.price[k]*=1.4;log('Бум спроса: '+(k=='grain'?'зерно':'товары')+' дорожает')}
+function load(){
+ try{const s=JSON.parse(localStorage.getItem(SAVE));
+  if(s&&s.t&&s.t.length===N*N)return s;}catch(e){}
+ return null;
 }
-function simulate(sec){let left=Math.min(sec,OFFLINE_CAP);const b=S.money;
- while(left>0){const d=Math.min(60,left);step(d);priceTick();left-=d}return S.money-b}
-function sync(){const sec=(Date.now()-S.t)/1000;
- if(sec>5){const g=simulate(sec);if(sec>60)log('Вас не было '+Math.round(sec/60)+' мин. Баланс: '+(g>=0?'+':'')+g.toFixed(0))}
- S.t=Date.now()}
-const f=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(0);
+function save(){S.last=Date.now();try{localStorage.setItem(SAVE,JSON.stringify(S))}catch(e){}}
+const isRoad=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&S.t[x+y*N]===1;
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const conn=(x,y)=>DIRS.some(([dx,dy])=>isRoad(x+dx,y+dy));
 
-/* ===== мир ===== */
-const hash=(x,y,s)=>{const v=Math.sin(x*127.1+y*311.7+s*74.7)*43758.5453;return v-Math.floor(v)};
-const sm=t=>t*t*(3-2*t);
-function vnoise(x,y,s){const x0=Math.floor(x),y0=Math.floor(y),fx=sm(x-x0),fy=sm(y-y0);
- const a=hash(x0,y0,s),b=hash(x0+1,y0,s),c=hash(x0,y0+1,s),d=hash(x0+1,y0+1,s);
- return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy}
-const fbm=(x,y,s)=>vnoise(x/6,y/6,s)*0.6+vnoise(x/3,y/3,s+9)*0.3+vnoise(x/1.5,y/1.5,s+17)*0.1;
-const LAND=new Uint8Array(N*N),TREE=new Uint8Array(N*N);
-for(let i=0;i<N;i++)for(let j=0;j<N;j++){
- const d=Math.hypot(i-15.5,j-15.5)/16,v=fbm(i,j,S.seed)-Math.pow(d,1.6)*0.7+0.1;
- LAND[i*N+j]=(v>0.28||Math.hypot(i-15.5,j-15.5)<7)?1:0;
- if(LAND[i*N+j]&&!(i>=12&&i<20&&j>=12&&j<20)&&vnoise(i/2.5,j/2.5,S.seed+5)>0.58&&hash(i,j,S.seed)>0.3)TREE[i*N+j]=1;
-}
-
-/* ===== 3D ===== */
-let G3=null;
-if(THREE){try{G3=init3d()}catch(e){G3=null;$('stage').insertAdjacentHTML('beforeend','<div style="padding:20px">Не удалось запустить 3D: '+e.message+'</div>')}}
-else $('stage').insertAdjacentHTML('beforeend','<div style="padding:20px">Не удалось загрузить Three.js (нужен интернет).</div>');
-
-function init3d(){
- const stage=$('stage');
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
- stage.appendChild(renderer.domElement);
- const scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcfeeff,28,75);
- const camera=new THREE.PerspectiveCamera(42,1,0.1,200);
- scene.add(new THREE.HemisphereLight(0xffffff,0x8fae7a,0.95));
- const sun=new THREE.DirectionalLight(0xfff2d6,0.9);sun.position.set(12,24,8);scene.add(sun);
- const water=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x3a9ad9}));
- water.rotation.x=-Math.PI/2;water.position.set(N/2,-0.28,N/2);scene.add(water);
-
- const landIds=[];let lc=0;for(let k=0;k<N*N;k++)if(LAND[k])landIds.push(k);
- const land=new THREE.InstancedMesh(new THREE.BoxGeometry(1,0.4,1),new THREE.MeshLambertMaterial({color:0xffffff}),landIds.length);
- const inst={};const m4=new THREE.Matrix4(),col=new THREE.Color(),fogc=new THREE.Color(0x3b543d);
- landIds.forEach((idx,k)=>{inst[idx]=k;const i=Math.floor(idx/N),j=idx%N;m4.makeTranslation(i+0.5,-0.2,j+0.5);land.setMatrixAt(k,m4)});
- scene.add(land);
- function tileColor(idx){const i=Math.floor(idx/N),j=idx%N;
-  const edge=[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>{const x=i+a,y=j+b;return x<0||y<0||x>=N||y>=N||!LAND[x*N+y]});
-  if(edge)col.set(0xe6d8a2);else{col.set((i+j)%2?0x7ccb55:0x72c14d);col.offsetHSL(0,0,(hash(i,j,3)-0.5)*0.05)}
-  if(!isOwned(idx))col.lerp(fogc,0.6);return col}
- function recolor(){landIds.forEach((idx,k)=>land.setColorAt(k,tileColor(idx)));land.instanceColor.needsUpdate=true}
- recolor();
-
- const treeIds=[];for(let k=0;k<N*N;k++)if(TREE[k])treeIds.push(k);
- const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05,0.07,0.25,6),new THREE.MeshLambertMaterial({color:0x7a4e2a}),treeIds.length);
- const c1=new THREE.InstancedMesh(new THREE.ConeGeometry(0.3,0.5,7),new THREE.MeshLambertMaterial({color:0xffffff}),treeIds.length);
- const c2=new THREE.InstancedMesh(new THREE.ConeGeometry(0.22,0.42,7),new THREE.MeshLambertMaterial({color:0xffffff}),treeIds.length);
- const tid={};
- treeIds.forEach((idx,k)=>{tid[idx]=k;const i=Math.floor(idx/N),j=idx%N,ox=(hash(i,j,1)-0.5)*0.4,oz=(hash(i,j,2)-0.5)*0.4,s=0.8+hash(i,j,4)*0.5;
-  const px=i+0.5+ox,pz=j+0.5+oz;
-  m4.compose(new THREE.Vector3(px,0.125*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));trunk.setMatrixAt(k,m4);
-  m4.compose(new THREE.Vector3(px,0.45*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));c1.setMatrixAt(k,m4);
-  m4.compose(new THREE.Vector3(px,0.72*s,pz),new THREE.Quaternion(),new THREE.Vector3(s,s,s));c2.setMatrixAt(k,m4);
-  const g=new THREE.Color().setHSL(0.33+hash(i,j,6)*0.05,0.5,0.3+hash(i,j,7)*0.08);c1.setColorAt(k,g);c2.setColorAt(k,g.clone().offsetHSL(0,0,0.06))});
- scene.add(trunk,c1,c2);
- function hideTree(idx){const k=tid[idx];if(k===undefined)return;m4.makeScale(0,0,0);[trunk,c1,c2].forEach(m=>{m.setMatrixAt(k,m4);m.instanceMatrix.needsUpdate=true})}
-
- const clouds=[];
- for(let k=0;k<5;k++){const g=new THREE.Group();
-  [[0,0,0,1],[0.9,-0.1,0.2,0.75],[-0.9,-0.05,-0.1,0.8]].forEach(([x,y,z,s])=>{
-   const m=new THREE.Mesh(new THREE.SphereGeometry(1.1*s,10,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.85,fog:false}));m.position.set(x,y,z);m.scale.y=0.6;g.add(m)});
-  g.position.set(Math.random()*N,9+Math.random()*3,Math.random()*N);scene.add(g);clouds.push(g)}
-
- const labelTex={};
- function label(l){if(labelTex[l])return labelTex[l];const c=document.createElement('canvas');c.width=128;c.height=48;const x=c.getContext('2d');
-  x.fillStyle='rgba(20,30,45,.85)';x.beginPath();x.roundRect?x.roundRect(4,4,120,40,20):x.rect(4,4,120,40);x.fill();
-  x.fillStyle='#ffd23f';x.font='bold 26px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('Ур.'+l,64,26);
-  return labelTex[l]=new THREE.CanvasTexture(c)}
- const mat=c=>new THREE.MeshLambertMaterial({color:c});
- function bx(w,h,d,c,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y+h/2,z);return m}
- function mkHouse(l){const g=new THREE.Group(),h=0.25+0.3*l;
-  g.add(bx(0.6,h,0.6,0xf1e2c0,0,0,0));
-  for(let k=0;k<l;k++){const y=0.18+k*0.3;
-   [[-0.15,y,0.301,0],[0.15,y,0.301,0],[0.301,y,-0.15,1],[0.301,y,0.15,1]].forEach(([x,yy,z,r])=>{
-    const w=bx(r?0.01:0.13,0.12,r?0.13:0.01,0x5aa0d0,x,yy,z);g.add(w)})}
-  const roof=new THREE.Mesh(new THREE.ConeGeometry(0.5,0.38,4),mat(0xc9503e));roof.rotation.y=Math.PI/4;roof.position.y=h+0.19;g.add(roof);
-  g.userData.top=h+0.4;return g}
- function mkFactory(l){const g=new THREE.Group(),h=0.3+0.1*l;
-  g.add(bx(0.62,h,0.5,0x8e9bb0,-0.08,0,0.02));
-  g.add(bx(0.66,0.05,0.54,0xaab5c6,-0.08,h,0.02));
-  for(let k=0;k<2+Math.min(l,3);k++)g.add(bx(0.07,0.08,0.01,0x2d3e57,-0.3+k*0.12,h*0.45,0.272));
-  g.add(bx(0.25,0.2,0.25,0xe0903a,-0.25,0,0.32));
-  const ch=h+0.4,c=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,ch,10),mat(0xb2583f));c.position.set(0.28,ch/2,-0.25);g.add(c);
-  g.userData.smoke=[];for(let k=0;k<4;k++){const s=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0xf4f4f4,transparent:true,opacity:0.6}));g.add(s);g.userData.smoke.push(s)}
-  g.userData.chx=0.28;g.userData.chy=ch;g.userData.chz=-0.25;g.userData.top=ch+0.4;return g}
- function mkField(l){const g=new THREE.Group();
-  g.add(bx(0.98,0.03,0.98,0xa8743a,0,0,0));
-  const gold=l>=3,h=0.05+0.045*l;
-  for(let r=0;r<5;r++)g.add(bx(0.86,h,0.07,gold?0xe3b93a:0x58b13f,0,0.03,-0.36+r*0.18));
-  g.userData.top=0.35;return g}
- const meshes={};
- function syncB(){
-  for(const idx in S.b){const c=S.b[idx];let g=meshes[idx];
-   if(g&&g.userData.l===c.l&&g.userData.t===c.t)continue;
-   const born=g?g.userData.born:performance.now()/1000;
-   if(g)scene.remove(g);
-   g=c.t=='house'?mkHouse(c.l):c.t=='factory'?mkFactory(c.l):mkField(c.l);
-   g.userData.l=c.l;g.userData.t=c.t;g.userData.born=g.userData.born||born;
-   const i=Math.floor(idx/N),j=idx%N;g.position.set(i+0.5,0,j+0.5);
-   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:label(c.l),depthTest:false,transparent:true}));
-   sp.scale.set(0.62,0.23,1);sp.position.y=g.userData.top+0.15;sp.renderOrder=10;g.add(sp);
-   scene.add(g);meshes[idx]=g;hideTree(+idx)}
+let stats={pop:0,jobs:0};
+function tick(){
+ let pop=0,jobs=0,fac=0,shops=0,parks=0,upkeep=0;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const t=S.t[x+y*N];if(!t)continue;
+  if(t===1){upkeep+=0.2;continue}
+  if(t===5){parks++;upkeep+=0.5;continue}
+  if(!conn(x,y))continue;
+  if(t===2){pop+=6;upkeep+=1}
+  if(t===3){shops++;jobs+=4;upkeep+=2}
+  if(t===4){fac++;jobs+=6;upkeep+=6}
  }
- function mkSel(size,color){const g=new THREE.Group();
-  const p=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.35,depthWrite:false}));p.rotation.x=-Math.PI/2;g.add(p);
-  const t=0.07,e=size/2;[[0,-e,size,t],[0,e,size,t],[-e,0,t,size],[e,0,t,size]].forEach(([x,z,w,d])=>{
-   const b=new THREE.Mesh(new THREE.BoxGeometry(w,0.05,d),new THREE.MeshBasicMaterial({color:0xffffff}));b.position.set(x,0.03,z);g.add(b)});
-  g.visible=false;g.userData.p=p;scene.add(g);return g}
- const selT=mkSel(1,0xffffff),selC=mkSel(CH,0xffd23f);
- function updSel(){selT.visible=selC.visible=false;if(sel<0)return;
-  const i=Math.floor(sel/N),j=sel%N;
-  if(LAND[sel]&&!isOwned(sel)){const c=chunkOf(sel),cx=Math.floor(c/NC),cy=c%NC;selC.position.set(cx*CH+CH/2,0.05,cy*CH+CH/2);selC.visible=true}
-  else{selT.position.set(i+0.5,0.05,j+0.5);selT.visible=true}}
-
- const cam={x:16,z:16,yaw:0.78,dist:15,pitch:0.9};
- function place(){const cp=Math.cos(cam.pitch);
-  camera.position.set(cam.x+Math.sin(cam.yaw)*cp*cam.dist,Math.sin(cam.pitch)*cam.dist,cam.z+Math.cos(cam.yaw)*cp*cam.dist);
-  camera.lookAt(cam.x,0,cam.z)}
- function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
- resize();window.addEventListener('resize',resize);
-
- const el=renderer.domElement,ptrs=new Map();let moved=0,t0=0,multi=false,pd=0,pa=0;
- const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3();
- const two=()=>{const a=[...ptrs.values()];return[Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),Math.atan2(a[1].y-a[0].y,a[1].x-a[0].x)]};
- el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size==1){moved=0;t0=performance.now();multi=false}else{multi=true;[pd,pa]=two()}});
- el.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;
-  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);
-  if(ptrs.size==1){const k=cam.dist*0.0017,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);
-   cam.x-=cy*dx*k;cam.z+=sy*dx*k;cam.x-=sy*dy*k;cam.z-=cy*dy*k}
-  else if(ptrs.size==2){const[d,a]=two();cam.dist=Math.max(6,Math.min(32,cam.dist*pd/d));cam.yaw-=(a-pa);pd=d;pa=a}
-  cam.x=Math.max(0,Math.min(N,cam.x));cam.z=Math.max(0,Math.min(N,cam.z))});
- const up=e=>{const was=ptrs.size;ptrs.delete(e.pointerId);
-  if(was==1&&!multi&&moved<12&&performance.now()-t0<600){
-   const r=el.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
-   if(ray.ray.intersectPlane(plane,pt)){const i=Math.floor(pt.x),j=Math.floor(pt.z);sel=(i>=0&&i<N&&j>=0&&j<N)?i*N+j:-1;updSel();render()}}};
- el.addEventListener('pointerup',up);el.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId)});
- el.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(6,Math.min(32,cam.dist*(1+e.deltaY*0.001)))},{passive:false});
-
- const clock=()=>performance.now()/1000;
- function loop(){requestAnimationFrame(loop);if(tab!='map'||stage.style.display=='none')return;
-  const t=clock();place();
-  clouds.forEach((c,k)=>{c.position.x+=0.004+k*0.0008;if(c.position.x>N+10)c.position.x=-10});
-  const pulse=0.3+0.15*Math.sin(t*5);selT.userData.p.material.opacity=pulse;selC.userData.p.material.opacity=pulse;
-  for(const idx in meshes){const g=meshes[idx],a=Math.min(1,(t-g.userData.born)/0.35),s=a<1?1+2.2*Math.pow(a-1,3)+1.2*Math.pow(a-1,2):1;g.scale.setScalar(Math.max(0.01,s));
-   if(g.userData.smoke)g.userData.smoke.forEach((m,k)=>{const ph=(t*0.35+k/4)%1;m.position.set(g.userData.chx+ph*0.25,g.userData.chy+ph*0.9,g.userData.chz);m.scale.setScalar(0.06+ph*0.14);m.material.opacity=0.65*(1-ph)})}
-  renderer.render(scene,camera)}
- loop();
- return{syncB,updSel,recolor,hideTree,stage}
+ const mood=clamp(0.85+parks*0.05-Math.max(0,S.tax-20)*0.03,0.3,1.3);
+ pop=Math.round(pop*mood);
+ const employed=Math.min(pop,jobs);
+ const taxes=employed*S.tax/5;
+ S.goods+=fac*4;
+ const sold=Math.min(S.goods,shops*5,Math.floor(pop*0.6)+1);
+ S.goods-=sold;
+ const target=clamp(16-(S.goods-30)/10,5,24);
+ S.price=clamp(S.price+(target-S.price)*0.2+(Math.random()-0.5)*1.2,4,26);
+ const income=taxes+sold*S.price;
+ const interest=S.loan*0.003;
+ S.money+=income-upkeep-interest;
+ S.day++;
+ stats={pop,jobs,income:Math.round(income-upkeep-interest)};
 }
 
-/* ===== интерфейс ===== */
+let tool=0,cam={x:0,y:30,z:0.55};
+const TOOLS=[[1,'Дорога'],[2,'Дом'],[3,'Магазин'],[4,'Завод'],[5,'Парк'],[-1,'Снос']];
+function buildBar(){
+ const bar=$('bar');bar.innerHTML='';
+ for(const [id,name] of TOOLS){
+  const b=document.createElement('button');
+  b.textContent=name+(id>0?' '+COST[id]:'');
+  b.className=tool===id?'on':'';
+  b.onclick=()=>{tool=tool===id?0:id;buildBar()};
+  bar.appendChild(b);
+ }
+ const A=[['Кредит +1000',()=>{if(S.loan<5000){S.loan+=1000;S.money+=1000}}],
+  ['Погасить',()=>{const p=Math.min(S.loan,S.money,1000);if(p>0){S.loan-=p;S.money-=p}}],
+  ['Налог −',()=>S.tax=Math.max(0,S.tax-2)],['Налог +',()=>S.tax=Math.min(40,S.tax+2)],
+  ['+',()=>cam.z=Math.min(1.6,cam.z*1.2)],['−',()=>cam.z=Math.max(0.25,cam.z/1.2)]];
+ for(const [n,fn] of A){const b=document.createElement('button');b.textContent=n;b.onclick=fn;bar.appendChild(b)}
+}
+function topText(){
+ $('top').innerHTML='<span>💰 '+Math.floor(S.money)+'</span><span>📦 '+S.goods+'</span><span>Цена '+S.price.toFixed(1)+
+ '</span><span>👥 '+stats.pop+'/'+stats.jobs+'</span><span>Кредит '+Math.round(S.loan)+'</span><span>Налог '+S.tax+'%</span><span>День '+S.day+
+ '</span><span>Δ '+(stats.income||0)+'/ход</span>';
+}
+
+function drawF(f,sx,sy){
+ const bottom=sy+33+f.w/4+35;
+ ctx.drawImage(f.img,f.x,f.y,f.w,f.h,Math.round(sx-f.w/2),Math.round(bottom-f.h),f.w,f.h);
+}
+function procRoad(sx,sy,m){
+ const cx=sx,cy=sy+33;
+ const P=[[33,-16.5],[33,16.5],[-33,16.5],[-33,-16.5]];
+ ctx.strokeStyle='#555';ctx.lineWidth=22;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,cy);ctx.stroke();
+ for(let i=0;i<4;i++)if(m&(1<<i)){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+P[i][0],cy+P[i][1]);ctx.stroke();}
+}
+function drawCell(x,y){
+ const sx=(x-y)*66,sy=(x+y)*33,i=x+y*N,t=S.t[i];
+ if(F.cityTiles_066)drawF(F.cityTiles_066,sx,sy);
+ if(t===1){
+  const m=(isRoad(x,y-1)?1:0)|(isRoad(x+1,y)?2:0)|(isRoad(x,y+1)?4:0)|(isRoad(x-1,y)?8:0);
+  if(roadBy[m])drawF(roadBy[m],sx,sy);else procRoad(sx,sy,m);
+ }else if(t>1){
+  const list=SPR[t],f=F[list[S.v[i]%list.length]];
+  if(f)drawF(f,sx,sy);
+  if(t!==5&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',sx,sy-4)}
+ }
+}
+
+const CT=['taxi','police','garbage','ambulance'];
+let cars=[];
+const nbRoads=(x,y)=>DIRS.filter(([dx,dy])=>isRoad(x+dx,y+dy)).map(([dx,dy])=>[x+dx,y+dy]);
+function spawnCar(){
+ const cells=[];
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(isRoad(x,y)&&nbRoads(x,y).length)cells.push([x,y]);
+ if(!cells.length)return;
+ const [x,y]=cells[Math.floor(Math.random()*cells.length)];
+ const nb=nbRoads(x,y),[tx,ty]=nb[Math.floor(Math.random()*nb.length)];
+ cars.push({type:CT[Math.floor(Math.random()*CT.length)],x,y,tx,ty,px:-1,py:-1,p:0,sp:0.9+Math.random()*0.6});
+}
+function updateCars(dt){
+ let roads=0;for(const t of S.t)if(t===1)roads++;
+ const want=Math.min(14,Math.floor(roads/3));
+ cars=cars.filter(c=>isRoad(c.x,c.y)&&isRoad(c.tx,c.ty));
+ while(cars.length<want)spawnCar();
+ if(cars.length>want)cars.length=want;
+ for(const c of cars){
+  c.p+=dt*c.sp;
+  if(c.p>=1){
+   c.p=0;const ox=c.x,oy=c.y;c.x=c.tx;c.y=c.ty;
+   let nb=nbRoads(c.x,c.y).filter(([a,b])=>!(a===ox&&b===oy));
+   if(!nb.length)nb=nbRoads(c.x,c.y);
+   if(!nb.length){c.x=-5;continue}
+   [c.tx,c.ty]=nb[Math.floor(Math.random()*nb.length)];
+  }
+ }
+}
+function dirName(dx,dy){return dx===1?'SE':dx===-1?'NW':dy===1?'SW':'NE'}
+function drawCar(c){
+ const fx=c.x+(c.tx-c.x)*c.p,fy=c.y+(c.ty-c.y)*c.p;
+ const f=F[c.type+'_'+dirName(c.tx-c.x,c.ty-c.y)];if(!f)return;
+ const sx=(fx-fy)*66,cy=(fx+fy)*33+33,s=1.4;
+ ctx.drawImage(f.img,f.x,f.y,f.w,f.h,sx-f.w*s/2,cy+6-f.h*s,f.w*s,f.h*s);
+}
+
 function render(){
- $('money').textContent=f(S.money);$('pop').textContent=pop();
- $('happy').textContent='Довольство '+Math.round(happy()*100)+'%';
- $('grain').textContent=f(S.grain);$('goods').textContent=f(S.goods);
- $('inc').textContent='Чистый доход '+netRate().toFixed(2)+'/с'+(S.debt>0?' · долг '+f(S.debt):'');
- $('stage').style.display=tab=='map'?'block':'none';
- let h='';
- if(tab=='map'){
-  if(sel<0)h='<div class="card"><small>Двигайте карту пальцем, щипком меняйте масштаб, двумя пальцами поворачивайте. Нажмите на клетку, чтобы построить или улучшить.</small></div>';
-  else if(!LAND[sel])h='<div class="card"><small>Это вода, здесь строить нельзя.</small></div>';
-  else if(!isOwned(sel)){const c=chunkOf(sel),adj=chunkAdj(c),p=chunkCost();
-   h=`<div class="card row"><div>🗺 <b>Участок 4×4</b><br><small>${adj?'Расширьте территорию, чтобы строить здесь':'Сначала купите соседний участок'}</small></div><button data-buy="1" ${(!adj||S.money<p)?'disabled':''}>${f(p)}</button></div>`}
-  else{const c=S.b[sel];
-   if(!c){h='<div class="card"><b>Пустая клетка</b></div>';
-    for(const k in T){const p=buildCost(k);h+=`<div class="card row"><div>${T[k].i} <b>${T[k].n}</b><br><small>${T[k].d(1)}</small></div><button data-b="${k}" ${S.money<p?'disabled':''}>${f(p)}</button></div>`}}
-   else{const p=upCost(c),max=c.l>=MAXL;
-    h=`<div class="card row"><div>${T[c.t].i} <b>${T[c.t].n}</b> · уровень ${c.l}/${MAXL}<br><small>Сейчас: ${T[c.t].d(c.l)}${max?'':'<br>Дальше: '+T[c.t].d(c.l+1)}</small></div><button data-up="1" ${max||S.money<p?'disabled':''}>${max?'MAX':'⬆ '+f(p)}</button></div>`}}
-  h+=`<div class="card"><div class="row"><span>Налог: <b>${Math.round(S.tax*100)}%</b></span><span><button data-tx="-0.02">−</button> <button data-tx="0.02">+</button></span></div><small>Высокий налог снижает довольство и доход.</small></div>`;
- }
- if(tab=='market'){
-  for(const k of ['grain','goods']){const n=k=='grain'?'Зерно':'Товары';
-   h+=`<div class="card"><div class="row"><span><b>${n}</b>: ${S[k].toFixed(0)}<br><small>Цена ${S.price[k].toFixed(2)}</small></span><span><button data-s="${k}:0.25">25%</button> <button data-s="${k}:1">Всё</button></span></div></div>`}
-  h+='<small>Каждая продажа снижает цену. Продавайте на пике.</small>';
- }
- if(tab=='bank'){
-  h=`<div class="card"><div class="row"><span>Долг: <b>${f(S.debt)}</b><br><small>≈ 4.8% в час</small></span><span><button data-l="1000">Взять 1K</button> <button data-r="1">Погасить</button></span></div></div><small>Кредит ускоряет рост, но проценты растут сами по себе.</small>`;
- }
- $('view').innerHTML=h;
- $('log').innerHTML=S.log.map(x=>'<div>'+x+'</div>').join('');
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.fillStyle='#4f8a4f';ctx.fillRect(0,0,W,H);
+ ctx.translate(W/2+cam.x,H/2+cam.y);ctx.scale(cam.z,cam.z);
+ const items=[];
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)items.push({d:x+y,x,y});
+ for(const c of cars)items.push({d:c.x+c.y+(c.tx-c.x+c.ty-c.y)*c.p+0.5,c});
+ items.sort((a,b)=>a.d-b.d);
+ for(const it of items){if(it.c)drawCar(it.c);else drawCell(it.x,it.y)}
 }
-document.addEventListener('click',e=>{
- const t=e.target;if(t.tagName!='BUTTON')return;
- if(t.dataset.t){tab=t.dataset.t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b==t))}
- if(t.dataset.b&&sel>=0&&LAND[sel]&&isOwned(sel)&&!S.b[sel]){const k=t.dataset.b,c=buildCost(k);if(S.money>=c){S.money-=c;S.b[sel]={t:k,l:1};log('Построено: '+T[k].n);G3&&G3.syncB()}}
- if(t.dataset.up&&sel>=0&&S.b[sel]){const c=S.b[sel],p=upCost(c);if(c.l<MAXL&&S.money>=p){S.money-=p;c.l++;log(T[c.t].n+' улучшено до ур. '+c.l);G3&&G3.syncB()}}
- if(t.dataset.buy&&sel>=0){const c=chunkOf(sel),p=chunkCost();if(LAND[sel]&&!isOwned(sel)&&chunkAdj(c)&&S.money>=p){S.money-=p;S.owned.push(c);log('Куплен новый участок');if(G3){G3.recolor();G3.updSel()}}}
- if(t.dataset.tx){S.tax=Math.max(0,Math.min(0.5,S.tax+parseFloat(t.dataset.tx)))}
- if(t.dataset.s){const[k,p]=t.dataset.s.split(':');const q=S[k]*parseFloat(p);
-  const avg=S.price[k]*(1-0.5*Math.min(0.5,q/(k=='grain'?500:200)));
-  S.money+=q*avg;S[k]-=q;S.price[k]*=Math.max(0.6,1-q/(k=='grain'?1500:600));log('Продано '+q.toFixed(0)+' '+(k=='grain'?'зерна':'товаров')+' по '+avg.toFixed(2))}
- if(t.dataset.l){const a=+t.dataset.l;if(S.debt<20000){S.money+=a;S.debt+=a}}
- if(t.dataset.r){const a=Math.min(S.money,S.debt);S.money-=a;S.debt-=a}
- render();
+
+const ptrs=new Map();let moved=0,pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;pinch=0});
+cv.addEventListener('pointermove',e=>{
+ const p=ptrs.get(e.pointerId);if(!p)return;
+ if(ptrs.size===1){cam.x+=e.clientX-p.x;cam.y+=e.clientY-p.y;moved+=Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)}
+ p.x=e.clientX;p.y=e.clientY;
+ if(ptrs.size===2){
+  const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+  if(pinch)cam.z=clamp(cam.z*d/pinch,0.25,1.6);
+  pinch=d;moved=99;
+ }
 });
-sync();if(G3)G3.syncB();render();
-let acc=0,last=Date.now();
-setInterval(()=>{const n=Date.now(),d=(n-last)/1000;last=n;step(d);acc+=d;if(acc>=60){acc=0;priceTick()}S.t=n;localStorage.setItem(KEY,JSON.stringify(S));render()},1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();render()}});
+cv.addEventListener('pointerup',e=>{
+ const wasOne=ptrs.size===1;ptrs.delete(e.pointerId);
+ if(wasOne&&moved<8)tap(e.clientX,e.clientY);
+});
+cv.addEventListener('pointercancel',e=>ptrs.delete(e.pointerId));
+function tap(px,py){
+ if(!tool)return;
+ const wx=(px-W/2-cam.x)/cam.z,wy=(py-H/2-cam.y)/cam.z-33;
+ const gx=Math.round((wy/33+wx/66)/2),gy=Math.round((wy/33-wx/66)/2);
+ if(gx<0||gy<0||gx>=N||gy>=N)return;
+ const i=gx+gy*N;
+ if(tool===-1){if(S.t[i]){S.money+=COST[S.t[i]]*0.5;S.t[i]=0}return}
+ if(S.t[i])return msg('Клетка занята',1500);
+ if(S.money<COST[tool])return msg('Не хватает денег',1500);
+ S.money-=COST[tool];S.t[i]=tool;S.v[i]=Math.floor(Math.random()*9);
+}
+
+let lastT=0,lastTick=0,lastSave=0,lastTop=0;
+function loop(ts){
+ const dt=Math.min(0.1,(ts-lastT)/1000||0);lastT=ts;
+ if(ts-lastTick>TICK){lastTick=ts;tick()}
+ if(ts-lastSave>5000){lastSave=ts;save()}
+ if(ts-lastTop>300){lastTop=ts;topText()}
+ updateCars(dt);render();
+ requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)save()});
+
+(async()=>{
+ try{
+  await loadSheets();analyze();
+  S=load()||fresh();
+  const n=Math.min(1200,Math.floor((Date.now()-S.last)/TICK));
+  if(n>3){const m0=S.money;for(let i=0;i<n;i++)tick();msg('Пока вас не было: '+n+' ходов, '+(S.money>=m0?'+':'')+Math.round(S.money-m0)+' монет',6000)}
+  else tick();
+  buildBar();
+  if(!$('msg').textContent)msg('Дорожных форм найдено: '+Object.keys(roadBy).length+' из 16',5000);
+  requestAnimationFrame(loop);
+ }catch(e){msg('Ошибка: '+e.message)}
+})();
 </script></body></html>
