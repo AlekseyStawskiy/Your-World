@@ -2693,7 +2693,7 @@ window.YWC={add(g){games.push(g);if(root.style.display!=='none')renderTabs()},op
      shown=g;
      if(ev.total>0){
       const jack=ev.res.some(r=>r.three&&r.sym===4);
-      out.textContent=(jack?'💎 ДЖЕКПОТ! ':'')+'+'+fmt(Math.floor(ev.total))+' 💰';
+     out.textContent=(jack?'💎 ДЖЕКПОТ! ':'')+'Выплата '+fmt(Math.floor(ev.total))+' · итог '+(ev.total>=bet?'+':'')+fmt(Math.floor(ev.total-bet))+' 💰';out.className=ev.total<bet?'win lose':'win';
       for(const r of ev.res)LINES[r.li].forEach((row,c)=>{const cellEl=strips[c].children[row];if(cellEl)cellEl.className='rc hit'});
       if(jack)A.toast('💎💎💎 ДЖЕКПОТ! ×'+(ev.total/bet).toFixed(0),3500);
      }else{out.textContent='Не повезло';out.className='win lose'}
