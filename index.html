@@ -4437,4 +4437,20 @@ try{buildBar()}catch(e){}
  b.onclick=()=>{if(window.YWS){YWS.toggle();upd()}};
  document.body.appendChild(b);upd();
 })();
+ /* казино: без уровней, цена 25000 */
+(function(){
+ const CID=KIND.findIndex(k=>k&&k.type==='casino');
+ if(CID<0)return;
+ try{const _c=costOf;costOf=function(k){return k===CID?25000:_c.apply(this,arguments)}}catch(e){}
+ try{P10[CID]=25000}catch(e){}
+ try{KIND[CID].base=25000}catch(e){}
+ const flat=()=>{try{for(let i=0;i<N*N;i++)if(Kd[i]===CID&&Lv[i]>1)Lv[i]=1}catch(e){}};
+ flat();setInterval(flat,2000);
+ const sh=$('sheet');
+ const strip=()=>{try{
+  if(!view||view.s!=='info'||Kd[view.cell]!==CID)return;
+  sh.querySelectorAll('button').forEach(b=>{if(/Улучшить/.test(b.textContent||''))b.remove()});
+ }catch(e){}};
+ new MutationObserver(strip).observe(sh,{childList:true,subtree:true});
+})();
 </script></body></html>
