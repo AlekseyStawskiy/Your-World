@@ -158,7 +158,8 @@ function getImg(name){
  if(!e){e=IM[name]={ready:false,img:new Image()};e.img.onload=()=>{e.ready=true;loadTick++};e.img.onerror=()=>{e.bad=true};e.img.src=name+'.webp'}
  return e.ready?e.img:null;
 }
-const costOf=(K,L)=>Math.round(K.base*Math.pow(L,1.6));
+const P10={2:2.0e6,3:2.5e6,4:2.0e6,5:2.5e6,6:3.0e6,7:3.0e6,8:2.5e6,9:2.0e6,10:2.5e6,11:2.0e6,12:2.5e6,13:3.5e6,14:3.0e6,15:5.0e6,16:2.5e6,17:3.5e6,18:2.5e6,19:2.5e6,20:3.0e6,21:4.0e6,22:2.0e6,23:2.5e6,24:2.0e6,25:2.0e6,26:2.0e6,27:3.5e6,28:4.5e6,29:4.0e6,30:4.0e6,31:3.0e6,32:3.0e6,33:3.0e6,34:3.5e6,35:4.5e6,36:3.5e6,37:5.0e6};
+const costOf=(K,L)=>{const p=P10[K.id];if(!p||L<=1||p<K.base*100)return Math.round(K.base*Math.pow(L,1.6));const U=Math.log(10),u=Math.log(L),c2=(Math.log(p/K.base)-1.6*U)/(U*U);return Math.round(K.base*Math.exp(1.6*u+c2*u*u))};
 const vOf=(x,y)=>(x*7+y*13)%3;
 const JOBS={shop:4,fact:6,farm:3,store:2,office:8,service:4,power:2};
 const UPK={house:1,shop:2,fact:6,farm:2,store:1,park:0.5,office:2,service:3,power:1};
