@@ -4428,15 +4428,7 @@ try{
 }}
 try{buildBar()}catch(e){}
 })();
- /* кнопка звука поверх карты */
-(function(){
- if(document.getElementById('ywSndBtn'))return;
- const b=document.createElement('button');b.id='ywSndBtn';
- const upd=()=>{b.textContent=(window.YWS&&YWS.isOn())?'🔊':'🔇'};
- b.style.cssText='position:fixed;right:10px;top:178px;z-index:60;width:42px;height:42px;border-radius:50%;border:0;background:rgba(20,30,45,.85);color:#fff;font-size:20px';
- b.onclick=()=>{if(window.YWS){YWS.toggle();upd()}};
- document.body.appendChild(b);upd();
-})();
+
  /* казино: без уровней, цена 25000 */
 (function(){
  const CID=KIND.findIndex(k=>k&&k.type==='casino');
