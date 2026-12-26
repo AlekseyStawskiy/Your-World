@@ -1487,5 +1487,341 @@ function reportErr(e,where){
 refreshBank=function(){if(!view)return;const sh=$('sheet'),st=sh.scrollTop;drawSheet();sh.scrollTop=st};
 {const _loop=loop;loop=function(ts){try{_loop(ts)}catch(e){reportErr(e,'игра');requestAnimationFrame(loop)}}}
 
-start();
+/* ===== ЗАГРУЗКА, АККАУНТЫ И ОБЛАЧНОЕ СОХРАНЕНИЕ ===== */
+(function(){
+const FB_CONFIG={apiKey:"AIzaSyA7D72vZRq9ulYrBMyYLN9XABOrKbqeVME",authDomain:"your-world-e816f.firebaseapp.com",projectId:"your-world-e816f",storageBucket:"your-world-e816f.firebasestorage.app",messagingSenderId:"627962212415",appId:"1:627962212415:web:c9a01b25e4d4afd88bc88a"};
+const FBU='https://www.gstatic.com/firebasejs/13.5.1/';
+const $$=(t,css,html)=>{const e=document.createElement(t);if(css)e.style.cssText=css;if(html!=null)e.innerHTML=html;return e};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+const CUR={user:null,profile:null,rev:0,status:'',conflict:false,lastPush:0};
+let FBM=null;
+
+/* ---------- Заставка ---------- */
+const FONT={
+ Y:['X...X','X...X','.X.X.','..X..','..X..','..X..','..X..'],
+ O:['.XXX.','X...X','X...X','X...X','X...X','X...X','.XXX.'],
+ U:['X...X','X...X','X...X','X...X','X...X','X...X','.XXX.'],
+ R:['XXXX.','X...X','X...X','XXXX.','X.X..','X..X.','X...X'],
+ W:['X...X','X...X','X...X','X.X.X','X.X.X','XX.XX','X...X'],
+ L:['X....','X....','X....','X....','X....','X....','XXXXX'],
+ D:['XXXX.','X...X','X...X','X...X','X...X','X...X','XXXX.']};
+const HUES={Y:42,O:120,U:195,R:16,W:268,L:335,D:215};
+const rr=(g,x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.quadraticCurveTo(x+w,y,x+w,y+r);g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);g.lineTo(x+r,y+h);g.quadraticCurveTo(x,y+h,x,y+h-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);g.closePath()};
+function drawBlock(g,x,y,s,hue,a){
+ const r=s*0.2,w=s*0.92;
+ g.save();g.globalAlpha=a;
+ g.fillStyle='rgba(0,0,0,0.38)';rr(g,x+s*0.07,y+s*0.12,w,w,r);g.fill();
+ const gr=g.createLinearGradient(x,y,x,y+w);gr.addColorStop(0,'hsl('+hue+',85%,64%)');gr.addColorStop(1,'hsl('+hue+',78%,42%)');
+ g.fillStyle=gr;rr(g,x,y,w,w,r);g.fill();
+ g.fillStyle='rgba(255,255,255,0.38)';rr(g,x+s*0.09,y+s*0.08,w-s*0.18,s*0.22,r*0.6);g.fill();
+ g.fillStyle='rgba(0,0,0,0.16)';rr(g,x+s*0.09,y+w-s*0.2,w-s*0.18,s*0.13,r*0.5);g.fill();
+ g.strokeStyle='hsl('+hue+',70%,28%)';g.lineWidth=Math.max(1,s*0.06);rr(g,x,y,w,w,r);g.stroke();
+ g.restore();
+}
+const bounce=t=>{const n=7.5625,d=2.75;if(t<1/d)return n*t*t;if(t<2/d){t-=1.5/d;return n*t*t+0.75}if(t<2.5/d){t-=2.25/d;return n*t*t+0.9375}t-=2.625/d;return n*t*t+0.984375};
+function drawBg(cv){
+ const dpr=Math.min(window.devicePixelRatio||1,1.5),w=innerWidth,h=innerHeight;
+ cv.width=w*dpr;cv.height=h*dpr;
+ const g=cv.getContext('2d');g.scale(dpr,dpr);
+ const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#10304d');gr.addColorStop(0.55,'#0a1f33');gr.addColorStop(1,'#06101c');
+ g.fillStyle=gr;g.fillRect(0,0,w,h);
+ const tw=84,th=42;
+ for(let j=-1;j<h/th*2+2;j++)for(let i=-1;i<w/tw+2;i++){
+  const cx=i*tw+(j&1?tw/2:0),cy=j*th/2;
+  const hsh=Math.abs(Math.sin(i*12.9898+j*78.233)*43758.5453)%1;
+  g.fillStyle='hsla('+(150+hsh*40)+',45%,'+(22+hsh*10)+'%,'+(0.07+hsh*0.1)+')';
+  g.beginPath();g.moveTo(cx,cy-th/2);g.lineTo(cx+tw/2,cy);g.lineTo(cx,cy+th/2);g.lineTo(cx-tw/2,cy);g.closePath();g.fill();
+  g.strokeStyle='rgba(255,255,255,0.045)';g.lineWidth=1;g.stroke();
+ }
+ for(let k=0;k<22;k++){
+  const hsh=Math.abs(Math.sin(k*91.7)*1000)%1,hs2=Math.abs(Math.sin(k*17.3)*1000)%1;
+  drawBlock(g,hsh*w,hs2*h,10+hsh*16,[42,120,195,16,268,335][k%6],0.16);
+ }
+ const vg=g.createRadialGradient(w/2,h/2,Math.min(w,h)*0.25,w/2,h/2,Math.max(w,h)*0.75);
+ vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,0.65)');
+ g.fillStyle=vg;g.fillRect(0,0,w,h);
+}
+function makeBootUI(){
+ const box=$$('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:100000;overflow:hidden;background:#07121e;transition:opacity .6s');
+ const bg=$$('canvas','position:absolute;left:0;top:0;width:100%;height:100%');box.appendChild(bg);
+ const col=$$('div','position:relative;z-index:1;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;box-sizing:border-box');
+ box.appendChild(col);
+ const tcv=$$('canvas','max-width:100%');col.appendChild(tcv);
+ const bar=$$('div','width:min(78vw,340px);height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden');
+ const fill=$$('div','height:100%;width:3%;border-radius:6px;background:linear-gradient(90deg,#3ddc84,#ffd166);transition:width .35s');bar.appendChild(fill);
+ const txt=$$('div','color:#cfe3f5;font:14px sans-serif;min-height:18px;text-align:center','Загрузка…');
+ col.appendChild(bar);col.appendChild(txt);
+ const form=$$('div','width:min(90vw,370px);display:none');col.appendChild(form);
+ document.body.appendChild(box);
+ try{drawBg(bg)}catch(e){}
+ const bs=Math.max(8,Math.floor(Math.min(innerWidth-32,430)/29)),dpr=Math.min(window.devicePixelRatio||1,2);
+ const cw=29*bs+bs,ch=16*bs+bs;
+ tcv.width=cw*dpr;tcv.height=ch*dpr;tcv.style.width=cw+'px';tcv.style.height=ch+'px';
+ const tg2=tcv.getContext('2d');tg2.scale(dpr,dpr);
+ const blocks=[];
+ const line=(word,row0)=>{
+  const cols=word.length*5+(word.length-1),off=Math.floor((29-cols)/2);
+  [...word].forEach((L,li)=>{
+   FONT[L].forEach((rw,ry)=>{[...rw].forEach((c,cx)=>{
+    if(c==='X')blocks.push({x:(off+li*6+cx)*bs,y:(row0+ry)*bs,hue:HUES[L],d:(li*5+cx+ry*0.7)*28+(row0?260:0)});
+   })});
+  });
+ };
+ line('YOUR',0);line('WORLD',9);
+ const t0=performance.now();
+ const loop=now=>{
+  if(!box.isConnected)return;
+  tg2.clearRect(0,0,cw,ch);
+  for(const b of blocks){
+   const t=Math.max(0,Math.min(1,(now-t0-b.d)/650));
+   if(t<=0)continue;
+   const y=b.y-(1-bounce(t))*bs*9+(t>=1?Math.sin(now/520+b.x*0.05+b.y*0.04)*bs*0.05:0);
+   drawBlock(tg2,b.x+bs/2,y+bs/2,bs,b.hue,Math.min(1,t*3));
+  }
+  requestAnimationFrame(loop);
+ };
+ requestAnimationFrame(loop);
+ const UI={box,col,bar,txt,form,
+  status(t,p){txt.textContent=t;if(p!=null)fill.style.width=Math.round(p*100)+'%'},
+  hide(){box.style.opacity='0';setTimeout(()=>{if(box.parentNode)box.parentNode.removeChild(box)},700)},
+  showForm(){bar.style.display='none';txt.style.display='none';form.style.display='block'},
+  hideForm(){form.style.display='none';form.innerHTML='';bar.style.display='block';txt.style.display='block'}};
+ return UI;
+}
+
+/* ---------- Firebase ---------- */
+async function initFirebase(){
+ if(!FB_CONFIG.apiKey)return null;
+ const m=window.__FBMOCK||await Promise.all([import(FBU+'firebase-app.js'),import(FBU+'firebase-auth.js'),import(FBU+'firebase-firestore.js')]).then(([A,AU,FS])=>({A,AU,FS}));
+ const app=m.A.initializeApp(FB_CONFIG);
+ return Object.assign({app,auth:m.AU.getAuth(app),db:m.FS.getFirestore(app)},m);
+}
+const errText=e=>{
+ const c=(e&&e.code)||'';
+ const m={'auth/invalid-email':'Неверный адрес почты','auth/email-already-in-use':'Эта почта уже зарегистрирована','auth/weak-password':'Пароль слишком простой (минимум 6 символов)',
+  'auth/invalid-credential':'Неверная почта или пароль','auth/user-not-found':'Аккаунт не найден','auth/wrong-password':'Неверный пароль','auth/missing-password':'Введите пароль',
+  'auth/network-request-failed':'Нет связи с сервером','auth/too-many-requests':'Слишком много попыток, подождите минуту','permission-denied':'Нет доступа: проверьте правила Firestore'};
+ return m[c]||('Ошибка: '+((e&&e.message)||e));
+};
+async function nextPlayerNo(){
+ const ref=FBM.FS.doc(FBM.db,'meta','counter');
+ return FBM.FS.runTransaction(FBM.db,async tx=>{
+  const s=await tx.get(ref);const n=s.exists()?s.data().n+1:1;tx.set(ref,{n});return n;
+ });
+}
+function restoreUser(){
+ return new Promise(res=>{
+  let done=false;
+  const t=setTimeout(()=>{if(!done){done=true;res(null)}},6000);
+  const un=FBM.AU.onAuthStateChanged(FBM.auth,u=>{if(done)return;done=true;clearTimeout(t);try{un()}catch(e){}res(u)});
+ });
+}
+function authForm(UI){
+ return new Promise(resolve=>{
+  UI.showForm();
+  const f=UI.form;let mode='in';
+  const inp='width:100%;box-sizing:border-box;padding:13px;margin:5px 0;border-radius:12px;border:0;background:#0f1d2b;color:#fff;font-size:16px;outline:none';
+  const render=()=>{
+   f.innerHTML='';
+   const card=$$('div','background:rgba(12,24,38,.84);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:14px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 14px 44px rgba(0,0,0,.55);color:#fff;font:14px sans-serif');
+   const tabs=$$('div','display:flex;gap:6px;margin-bottom:8px');
+   for(const [id,t] of [['in','Вход'],['reg','Регистрация']]){
+    const b=$$('button','flex:1;padding:10px;border:0;border-radius:12px;font-size:15px;font-weight:700;color:#fff;background:'+(mode===id?'linear-gradient(135deg,#3ddc84,#1b8f4c)':'#213c55'),t);
+    b.onclick=()=>{mode=id;render()};tabs.appendChild(b);
+   }
+   card.appendChild(tabs);
+   const tgu=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initDataUnsafe&&Telegram.WebApp.initDataUnsafe.user;
+   let nick=null;
+   if(mode==='reg'){nick=$$('input',inp);nick.placeholder='Имя игрока';nick.maxLength=20;nick.value=(tgu&&tgu.first_name)||'';card.appendChild(nick)}
+   const em=$$('input',inp);em.type='email';em.placeholder='Почта';em.autocomplete='email';card.appendChild(em);
+   const pw=$$('input',inp);pw.type='password';pw.placeholder='Пароль (от 6 символов)';pw.autocomplete=mode==='reg'?'new-password':'current-password';card.appendChild(pw);
+   const lb=$$('label','display:flex;align-items:center;gap:8px;margin:8px 2px;color:#cfe3f5');
+   const cb=$$('input');cb.type='checkbox';cb.checked=true;cb.style.cssText='width:20px;height:20px';
+   lb.appendChild(cb);lb.appendChild($$('span',null,'Запомнить меня'));card.appendChild(lb);
+   const err=$$('div','color:#ff8a8a;min-height:18px;font-size:13px;margin:2px 2px 6px');card.appendChild(err);
+   const go=$$('button','width:100%;padding:14px;border:0;border-radius:14px;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(135deg,#3ddc84,#1b8f4c)',mode==='reg'?'Создать аккаунт':'Войти');
+   go.onclick=async()=>{
+    err.textContent='';
+    const email=em.value.trim(),pass=pw.value;
+    if(!email||!pass){err.textContent='Введите почту и пароль';return}
+    if(mode==='reg'&&!(nick.value.trim().length>=2)){err.textContent='Введите имя (от 2 символов)';return}
+    go.disabled=true;go.style.opacity='.6';go.textContent='Подождите…';
+    try{
+     await FBM.AU.setPersistence(FBM.auth,cb.checked?FBM.AU.browserLocalPersistence:FBM.AU.browserSessionPersistence);
+     let user;
+     if(mode==='reg'){
+      const cred=await FBM.AU.createUserWithEmailAndPassword(FBM.auth,email,pass);
+      user=cred.user;
+      const nk=nick.value.trim();
+      try{await FBM.AU.updateProfile(user,{displayName:nk})}catch(e){}
+      const no=await nextPlayerNo();
+      await FBM.FS.setDoc(FBM.FS.doc(FBM.db,'users',user.uid),{nick:nk,playerNo:no,createdAt:Date.now()});
+     }else{
+      const cred=await FBM.AU.signInWithEmailAndPassword(FBM.auth,email,pass);user=cred.user;
+     }
+     localStorage.removeItem('yw_mode');
+     UI.hideForm();resolve(user);
+    }catch(e){err.textContent=errText(e);go.disabled=false;go.style.opacity='1';go.textContent=mode==='reg'?'Создать аккаунт':'Войти'}
+   };
+   card.appendChild(go);
+   const links=$$('div','display:flex;justify-content:space-between;margin-top:10px;font-size:13px');
+   const guest=$$('a','color:#9fc4e0;text-decoration:underline','Играть без аккаунта');
+   guest.onclick=()=>{localStorage.setItem('yw_mode','guest');UI.hideForm();resolve(null)};
+   links.appendChild(guest);
+   if(mode==='in'){
+    const fg=$$('a','color:#9fc4e0;text-decoration:underline','Забыли пароль?');
+    fg.onclick=async()=>{
+     const email=em.value.trim();
+     if(!email){err.style.color='#ff8a8a';err.textContent='Введите почту выше';return}
+     try{await FBM.AU.sendPasswordResetEmail(FBM.auth,email);err.style.color='#6ee7a0';err.textContent='Письмо для сброса отправлено'}catch(e){err.style.color='#ff8a8a';err.textContent=errText(e)}
+    };
+    links.appendChild(fg);
+   }
+   card.appendChild(links);
+   f.appendChild(card);
+  };
+  render();
+ });
+}
+function chooseSave(UI,loc,cl){
+ return new Promise(resolve=>{
+  UI.showForm();
+  const f=UI.form;f.innerHTML='';
+  const card=$$('div','background:rgba(12,24,38,.88);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:16px;color:#fff;font:14px sans-serif;box-shadow:0 14px 44px rgba(0,0,0,.55)',
+   '<div style="font-size:17px;font-weight:800;margin-bottom:6px">Найдено два города</div><div style="color:#9fc4e0;margin-bottom:10px">Выберите, какой оставить. Второй будет заменён.</div>');
+  const mk=(t,info,cloud)=>{
+   const b=$$('button','width:100%;text-align:left;margin:6px 0;padding:12px;border:0;border-radius:14px;color:#fff;background:#23496a;font:14px sans-serif','<b>'+t+'</b><br><span style="color:#cfe3f5">День '+info.day+' · 💰 '+info.money.toLocaleString('ru-RU')+'</span>');
+   b.onclick=()=>{UI.hideForm();resolve(cloud)};card.appendChild(b);
+  };
+  mk('☁ Из аккаунта',cl,true);mk('📱 С этого устройства',loc,false);
+  f.appendChild(card);
+ });
+}
+const infoOf=raw=>{try{const o=JSON.parse(raw);return {last:o.last||0,day:o.day||0,money:Math.round(o.money||0)}}catch(e){return null}};
+async function afterLogin(user,UI){
+ CUR.user=user;
+ UI.status('Загрузка профиля…',0.4);
+ const dref=FBM.FS.doc(FBM.db,'users',user.uid);
+ const snap=await withTimeout(FBM.FS.getDoc(dref),10000);
+ let d=snap.exists()?snap.data():null;
+ if(!d||!d.playerNo){
+  const no=await nextPlayerNo();
+  d=Object.assign({nick:user.displayName||'Игрок',createdAt:Date.now()},d||{},{playerNo:no});
+  await FBM.FS.setDoc(dref,d,{merge:true});
+ }
+ CUR.profile=d;
+ const owner=localStorage.getItem('yw_uid')||'';
+ const rawLocal=localStorage.getItem(SAVE),loc=rawLocal?infoOf(rawLocal):null;
+ const cl=d.data?infoOf(d.data):null,cloudUp=d.updatedAt||0,myRev=+localStorage.getItem('yw_rev')||0;
+ let useCloud=false;
+ if(cl&&loc){
+  if(owner===user.uid){
+   if(cloudUp>myRev)useCloud=(loc.last>myRev+60000)?await chooseSave(UI,loc,cl):true;
+  }else if(owner===''){useCloud=await chooseSave(UI,loc,cl)}
+  else useCloud=true;
+ }else if(cl){useCloud=true}
+ else if(loc&&owner&&owner!==user.uid){localStorage.removeItem(SAVE)}
+ if(useCloud)localStorage.setItem(SAVE,d.data);
+ CUR.rev=cloudUp;
+ localStorage.setItem('yw_rev',String(cloudUp));
+ localStorage.setItem('yw_uid',user.uid);
+ UI.status('Профиль: '+(d.nick||'Игрок'),0.55);
+}
+
+/* ---------- Синхронизация ---------- */
+async function pushCloud(force){
+ if(!CUR.user||!FBM||CUR.conflict)return false;
+ const raw=localStorage.getItem(SAVE);if(!raw)return false;
+ try{
+  const dref=FBM.FS.doc(FBM.db,'users',CUR.user.uid);
+  const snap=await FBM.FS.getDoc(dref);
+  const cu=snap.exists()?(snap.data().updatedAt||0):0;
+  if(cu>CUR.rev){CUR.conflict=true;CUR.status='⚠ Другое устройство обновило город';msg('☁ Другое устройство обновило город. Перезапустите игру.',9000);return false}
+  const now=Date.now(),info=infoOf(raw)||{};
+  await FBM.FS.setDoc(dref,{data:raw,updatedAt:now,day:info.day||0,money:info.money||0},{merge:true});
+  CUR.rev=now;CUR.lastPush=now;localStorage.setItem('yw_rev',String(now));
+  CUR.status='☁ Сохранено в '+new Date(now).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  return true;
+ }catch(e){CUR.status='⚠ '+errText(e);return false}
+}
+function startSync(){
+ setTimeout(()=>pushCloud(),4000);
+ setInterval(()=>pushCloud(),60000);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){try{save()}catch(e){}pushCloud()}});
+}
+
+/* ---------- Карточка аккаунта в окне «Налоги» ---------- */
+function accountCard(){
+ const sh=$('sheet');
+ const bx=mkEl('div','bbox');
+ if(CUR.user){
+  const p=CUR.profile||{},no='#'+String(p.playerNo||0).padStart(6,'0');
+  bx.innerHTML='<h4>👤 Аккаунт</h4><div style="font-size:18px;font-weight:800">'+(p.nick||CUR.user.displayName||'Игрок')+'</div><div class="mut">ID игрока: <b style="color:#ffd166">'+no+'</b></div><div class="mut" style="word-break:break-all">UID: '+CUR.user.uid+'</div><div class="mut" style="margin:6px 0">'+(CUR.status||'☁ Подключено')+'</div>';
+  const row=mkEl('div','chips');
+  row.appendChild(btn('☁ Синхронизировать','',async()=>{msg('Синхронизация…',1500);const ok=await pushCloud(true);msg(ok?'☁ Сохранено':'⚠ Не удалось сохранить',2500);refreshBank()}));
+  row.appendChild(btn('Выйти','x',async()=>{
+   try{save()}catch(e){}
+   await pushCloud(true);
+   try{await FBM.AU.signOut(FBM.auth)}catch(e){}
+   localStorage.removeItem('yw_mode');location.reload();
+  }));
+  bx.appendChild(row);
+ }else{
+  bx.innerHTML='<h4>👤 Аккаунт</h4><div class="mut">Гостевой режим: прогресс хранится только на этом устройстве.</div>';
+  if(FB_CONFIG.apiKey)bx.appendChild(btn('Войти или создать аккаунт','go',()=>{localStorage.removeItem('yw_mode');location.reload()}));
+ }
+ sh.appendChild(bx);
+}
+{
+ const _ds=drawSheet;
+ drawSheet=function(){_ds();if(view&&view.s==='fin')accountCard()};
+}
+
+/* ---------- Запуск ---------- */
+function neededImages(){
+ const set=new Set();
+ try{
+  const o=JSON.parse(localStorage.getItem(SAVE)||'null');
+  if(o&&o.K)for(let i=0;i<o.K.length;i++){const k=o.K[i];if(k&&KIND[k]&&KIND[k].st&&KIND[k].st.length)set.add(stageOf(KIND[k],o.L[i]||1))}
+  else for(const k of [2,3,4,7,9,11])set.add(stageOf(KIND[k],1));
+ }catch(e){}
+ return [...set].slice(0,70);
+}
+async function boot(){
+ const t0=Date.now(),UI=makeBootUI();
+ let user=null;
+ try{
+  UI.status('Загрузка…',0.08);
+  if(FB_CONFIG.apiKey&&localStorage.getItem('yw_mode')!=='guest'){
+   UI.status('Подключение к облаку…',0.15);
+   try{FBM=await withTimeout(initFirebase(),12000)}catch(e){FBM=null;UI.status('Нет связи с облаком — играем локально',0.2);await sleep(900)}
+   if(FBM){
+    user=await restoreUser();
+    if(!user)user=await authForm(UI);
+    if(user)await afterLogin(user,UI);
+   }
+  }
+  const names=neededImages();
+  if(names.length){
+   UI.status('Загрузка зданий…',0.6);
+   for(const n of names)getImg(n);
+   const dl=Date.now()+9000;
+   while(Date.now()<dl){
+    const done=names.filter(n=>IM[n]&&(IM[n].ready||IM[n].bad)).length;
+    UI.status('Загрузка зданий: '+done+' из '+names.length,0.6+0.35*done/names.length);
+    if(done>=names.length)break;
+    await sleep(120);
+   }
+  }
+ }catch(e){console.error(e);try{msg('⚠ загрузка: '+((e&&e.message)||e),5000)}catch(_){}}
+ UI.status('Готово!',1);
+ const wait=Math.max(0,2200-(Date.now()-t0));
+ if(wait)await sleep(wait);
+ UI.hide();
+ start();
+ if(user&&FBM&&CUR.user)startSync();
+}
+boot();
+})();
 </script></body></html>
