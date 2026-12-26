@@ -30,6 +30,7 @@ button.x{background:#a33}
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand();}catch(e){}}
 const N=96,SAVE='magnat_v2',TICK=3000,HS=30,MAXL=10;
+const SPR_SC=0.3,SPR_DY=3;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,dpr=Math.min(window.devicePixelRatio||1,1.5);
 function resize(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr}
@@ -135,27 +136,65 @@ function drawTerrain(x,y){
 const CATS=[
  {id:'road',name:'Дороги',icon:'🛣️'},
  {id:'res',name:'Жилые дома',icon:'🏠'},
- {id:'com',name:'Торговля',icon:'🛒'},
+ {id:'com',name:'Торговля и офисы',icon:'🛒'},
  {id:'ind',name:'Промышленность',icon:'🏭'},
  {id:'farm',name:'Ферма',icon:'🌾'},
- {id:'park',name:'Парки',icon:'🌳'}];
+ {id:'park',name:'Парки',icon:'🌳'},
+ {id:'svc',name:'Услуги',icon:'🏫'},
+ {id:'pow',name:'Энергия',icon:'⚡'}];
+const ws=(n,k)=>Array.from({length:k},(_,i)=>n+'-'+(i+1));
 const KIND=[null,
- {id:1,cat:'road',type:'road',name:'Дорога',base:20,v:0},
- {id:2,cat:'res',type:'house',name:'Кирпичный дом',base:200,v:6},
- {id:3,cat:'res',type:'house',name:'Светлый дом',base:260,v:8},
- {id:4,cat:'com',type:'shop',name:'Лавка',base:300,v:5},
- {id:5,cat:'com',type:'shop',name:'Бутик',base:380,v:7},
- {id:6,cat:'com',type:'shop',name:'Супермаркет',base:520,v:10},
- {id:7,cat:'ind',type:'fact',name:'Завод',base:500,v:4},
- {id:8,cat:'ind',type:'store',name:'Склад',base:350,v:150},
- {id:9,cat:'farm',type:'farm',name:'Поле',base:250,v:3},
- {id:10,cat:'farm',type:'farm',name:'Фруктовый сад',base:400,v:5},
- {id:11,cat:'park',type:'park',name:'Парк',base:100,v:1}
+ {id:1,cat:'road',type:'road',name:'Дорога',base:20,v:0,st:[]},
+ {id:2,cat:'res',type:'house',name:'Дом',base:200,v:6,st:ws('homes',5)},
+ {id:3,cat:'res',type:'house',name:'Коттедж',base:260,v:8,st:ws('cottage',3)},
+ {id:4,cat:'com',type:'shop',name:'Булочная',base:300,v:5,st:ws('bakery',3)},
+ {id:5,cat:'com',type:'shop',name:'Магазины',base:380,v:7,st:['shop_homes-1','city_shops_a-1','shop_homes-2','city_shops_b-1','shop_homes-3']},
+ {id:6,cat:'com',type:'shop',name:'Рынок',base:520,v:10,st:ws('market',3)},
+ {id:7,cat:'ind',type:'fact',name:'Кирпичный завод',base:500,v:4,st:ws('brickworks',3)},
+ {id:8,cat:'ind',type:'store',name:'Холодный склад',base:350,v:150,st:ws('cold_store',3)},
+ {id:9,cat:'farm',type:'farm',name:'Огороды',base:250,v:3,st:ws('allotments',3)},
+ {id:10,cat:'farm',type:'farm',name:'Фруктовый сад',base:400,v:5,st:ws('orchard',3)},
+ {id:11,cat:'park',type:'park',name:'Парк',base:100,v:1,st:ws('park',3)},
+ {id:12,cat:'res',type:'house',name:'Эко-дом',base:300,v:7,st:ws('eco_homes',3)},
+ {id:13,cat:'res',type:'house',name:'Городской квартал',base:450,v:10,st:['city_homes_a-1','city_homes_b-1','city_homes_c-1','city_flats_a-1','city_flats_b-1']},
+ {id:14,cat:'res',type:'house',name:'Общежитие',base:380,v:9,st:['shared_house-1','shared_house-2','shared_house-3','student_halls-2','student_halls-3']},
+ {id:15,cat:'com',type:'office',name:'Офис',base:600,v:3,st:['bank-1','city_offices_a-1','city_offices_b-1']},
+ {id:16,cat:'ind',type:'fact',name:'Лесопилка',base:450,v:3,st:ws('timber_yard',3)},
+ {id:17,cat:'ind',type:'fact',name:'Переработка',base:550,v:5,st:ws('recycler',3)},
+ {id:18,cat:'ind',type:'fact',name:'Ремонтная мастерская',base:400,v:3,st:ws('repair_shop',3)},
+ {id:19,cat:'farm',type:'farm',name:'Ферма',base:500,v:4,st:ws('barn',3)},
+ {id:20,cat:'farm',type:'farm',name:'Теплица',base:450,v:5,st:ws('greenhouse',3)},
+ {id:21,cat:'farm',type:'farm',name:'Вертикальная ферма',base:900,v:8,st:ws('vertical_farm',3)},
+ {id:22,cat:'farm',type:'farm',name:'Пасека',base:300,v:3,st:ws('bee_meadow',3)},
+ {id:23,cat:'farm',type:'farm',name:'Рыбхоз',base:450,v:4,st:ws('fish',3)},
+ {id:24,cat:'farm',type:'farm',name:'Грибная ферма',base:350,v:4,st:ws('mushroom',3)},
+ {id:25,cat:'park',type:'park',name:'Сад дождя',base:150,v:1,st:ws('rain_garden',3)},
+ {id:26,cat:'park',type:'park',name:'Лесополоса',base:120,v:1,st:ws('shelter_belt',3)},
+ {id:27,cat:'svc',type:'service',name:'Школа',base:700,v:1,st:ws('school',3)},
+ {id:28,cat:'svc',type:'service',name:'Больница',base:900,v:1,st:ws('clinic',3)},
+ {id:29,cat:'svc',type:'service',name:'Полиция',base:600,v:1,st:ws('police',3)},
+ {id:30,cat:'svc',type:'service',name:'Пожарная часть',base:600,v:1,st:ws('fire_station',3)},
+ {id:31,cat:'svc',type:'service',name:'Библиотека',base:500,v:1,st:ws('library',3)},
+ {id:32,cat:'svc',type:'service',name:'Центр сообщества',base:650,v:1,st:ws('community_centre',3)},
+ {id:33,cat:'pow',type:'power',name:'Солнечная станция',base:600,v:8,st:ws('solar',3)},
+ {id:34,cat:'pow',type:'power',name:'Ветряк',base:800,v:12,st:ws('wind',3)},
+ {id:35,cat:'pow',type:'power',name:'Гидростанция',base:1000,v:16,st:ws('hydro',3)},
+ {id:36,cat:'pow',type:'power',name:'Биогазовая станция',base:700,v:10,st:ws('digester',3)}
 ];
+const stageOf=(K,L)=>K.st[Math.min(K.st.length-1,Math.floor((L-1)*K.st.length/MAXL))];
+const FBT={office:'shop',service:'house',power:'fact'};
+const fb=K=>({id:K.id,type:FBT[K.type]||K.type,name:K.id===9?'Поле':(K.type==='shop'?'Лавка':K.name)});
+const IM={};let loadTick=0;
+function getImg(name){
+ if(!name)return null;
+ let e=IM[name];
+ if(!e){e=IM[name]={ready:false,img:new Image()};e.img.onload=()=>{e.ready=true;loadTick++};e.img.onerror=()=>{e.bad=true};e.img.src=name+'.webp'}
+ return e.ready?e.img:null;
+}
 const costOf=(K,L)=>Math.round(K.base*Math.pow(L,1.6));
 const vOf=(x,y)=>(x*7+y*13)%3;
-const JOBS={shop:4,fact:6,farm:3,store:2};
-const UPK={house:1,shop:2,fact:6,farm:2,store:1,park:0.5};
+const JOBS={shop:4,fact:6,farm:3,store:2,office:8,service:4,power:2};
+const UPK={house:1,shop:2,fact:6,farm:2,store:1,park:0.5,office:2,service:3,power:1};
 function statText(K,L){
  const t=K.type;
  if(t==='road')return 'Соединяет здания, по дорогам ездят машины';
@@ -164,6 +203,9 @@ function statText(K,L){
  if(t==='fact')return 'Производит '+K.v*L+' товаров/ход · рабочих мест '+JOBS.fact*L;
  if(t==='farm')return 'Производит '+K.v*L+' еды/ход · рабочих мест '+JOBS.farm*L;
  if(t==='store')return 'Вместимость склада +'+K.v*L+' · рабочих мест '+JOBS.store*L;
+ if(t==='office')return 'Рабочих мест '+JOBS.office*L+' · доход +'+K.v*L+'/ход';
+ if(t==='service')return 'Настроение жителей +'+4*L+'% · рабочих мест '+JOBS.service*L;
+ if(t==='power')return 'Доход от энергии +'+K.v*L+'/ход · рабочих мест '+JOBS.power*L;
  return 'Настроение жителей +'+Math.round(5*L)+'%';
 }
 
@@ -195,7 +237,7 @@ const conn=(x,y)=>DIRS.some(([dx,dy])=>isRoad(x+dx,y+dy));
 
 let stats={pop:0,jobs:0,income:0};
 function tick(){
- let pop=0,jobs=0,fac=0,shopCap=0,food=0,cap=300,park=0,upkeep=0;
+ let pop=0,jobs=0,fac=0,shopCap=0,food=0,cap=300,park=0,upkeep=0,svc=0,extra=0;
  for(let i=0;i<N*N;i++){
   const k=Kd[i];if(!k)continue;
   const K=KIND[k],L=Lv[i],t=K.type;
@@ -209,9 +251,11 @@ function tick(){
    if(t==='shop')shopCap+=K.v*L;
    else if(t==='fact')fac+=K.v*L;
    else if(t==='farm')food+=K.v*L;
-   else if(t==='store')cap+=K.v*L;}
+   else if(t==='store')cap+=K.v*L;
+   else if(t==='service')svc+=L;
+   else if(t==='office'||t==='power')extra+=K.v*L;}
  }
- let mood=clamp(0.85+park*0.05-Math.max(0,S.tax-20)*0.03,0.3,1.3);
+ let mood=clamp(0.85+park*0.05+svc*0.04-Math.max(0,S.tax-20)*0.03,0.3,1.3);
  S.food+=food-pop*0.15;
  if(S.food<0){S.food=0;mood*=0.6}
  let foodEx=0;if(S.food>200){foodEx=S.food-200;S.food=200}
@@ -225,7 +269,7 @@ function tick(){
  S.goods-=ex;
  const target=clamp(16-(S.goods-30)/10,5,24);
  S.price=clamp(S.price+(target-S.price)*0.2+(Math.random()-0.5)*1.2,4,26);
- const income=taxes+sold*S.price+ex*S.price*0.4+foodEx*2;
+ const income=taxes+sold*S.price+ex*S.price*0.4+foodEx*2+extra;
  const interest=S.loan*0.003;
  S.money+=income-upkeep-interest;
  S.day++;
@@ -258,15 +302,23 @@ function drawCell(x,y){
   if(roadBy[m])drawF(roadBy[m],sx,sy,z);else procRoad(sx,sy,m,z);
   return;
  }
- const cx=sx,cy=sy+33-z,spr=ART.get(K,L,vOf(x,y));
- ctx.drawImage(spr.c,0,0,spr.c.width,spr.c.height,cx+spr.ox,cy+spr.oy,spr.w,spr.h);
- const topY=cy+spr.oy+spr.by/ART.SC;
- if(spr.smoke.length&&cam.z>0.35){
-  const t=performance.now()/1000;
-  for(const p of spr.smoke)for(let k=0;k<3;k++){
-   const ph=(t*0.35+k/3+p[0]*0.01)%1;
-   ctx.fillStyle='rgba(235,235,235,'+(0.55*(1-ph)).toFixed(2)+')';
-   ctx.beginPath();ctx.arc(cx+p[0]+ph*10,cy+p[1]-ph*34,3+ph*7,0,6.283);ctx.fill();
+ const cx=sx,cy=sy+33-z,im=getImg(stageOf(K,L));
+ let topY;
+ if(im){
+  const w=im.naturalWidth*SPR_SC,hh=im.naturalHeight*SPR_SC;
+  topY=cy+33+SPR_DY-hh;
+  ctx.drawImage(im,cx-w/2,topY,w,hh);
+ }else{
+  const spr=ART.get(fb(K),L,vOf(x,y));
+  ctx.drawImage(spr.c,0,0,spr.c.width,spr.c.height,cx+spr.ox,cy+spr.oy,spr.w,spr.h);
+  topY=cy+spr.oy+spr.by/ART.SC;
+  if(spr.smoke.length&&cam.z>0.35){
+   const t=performance.now()/1000;
+   for(const p of spr.smoke)for(let k2=0;k2<3;k2++){
+    const ph=(t*0.35+k2/3+p[0]*0.01)%1;
+    ctx.fillStyle='rgba(235,235,235,'+(0.55*(1-ph)).toFixed(2)+')';
+    ctx.beginPath();ctx.arc(cx+p[0]+ph*10,cy+p[1]-ph*34,3+ph*7,0,6.283);ctx.fill();
+   }
   }
  }
  if(K.type!=='park'&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',cx,topY-6)}
@@ -404,8 +456,14 @@ function openSheet(v){view=v;$('bar').style.display='none';$('tb').style.display
 function closeSheet(){view=null;$('sheet').style.display='none';$('bar').style.display='flex';if(tool)$('tb').style.display='flex'}
 function prev(K,L,size){
  const c=el('canvas','pv');c.width=c.height=size*2;c.style.width=c.style.height=size+'px';
- const s=ART.get(K,L,0),sc=Math.min(c.width/s.bw,c.height/s.bh);
- c.getContext('2d').drawImage(s.c,s.bx,s.by,s.bw,s.bh,(c.width-s.bw*sc)/2,(c.height-s.bh*sc)/2,s.bw*sc,s.bh*sc);
+ const g2=c.getContext('2d'),im=getImg(stageOf(K,L));
+ if(im){
+  const sc=Math.min(c.width/im.naturalWidth,c.height/im.naturalHeight),w=im.naturalWidth*sc,hh=im.naturalHeight*sc;
+  g2.drawImage(im,(c.width-w)/2,(c.height-hh)/2,w,hh);
+ }else{
+  const s=ART.get(fb(K),L,0),sc=Math.min(c.width/s.bw,c.height/s.bh);
+  g2.drawImage(s.c,s.bx,s.by,s.bw,s.bh,(c.width-s.bw*sc)/2,(c.height-s.bh*sc)/2,s.bw*sc,s.bh*sc);
+ }
  return c;
 }
 function setTool(t){
@@ -516,12 +574,13 @@ function topText(){
  '</span><span>Δ '+(stats.income||0)+'/ход</span>';
 }
 
-let lastT=0,lastTick=0,lastSave=0,lastTop=0;
+let lastT=0,lastTick=0,lastSave=0,lastTop=0,loadSeen=0,lastSheet=0;
 function loop(ts){
  const dt=Math.min(0.1,(ts-lastT)/1000||0);lastT=ts;
  if(ts-lastTick>TICK){lastTick=ts;tick()}
  if(ts-lastSave>5000){lastSave=ts;save()}
  if(ts-lastTop>300){lastTop=ts;topText()}
+ if(view&&loadSeen!==loadTick&&ts-lastSheet>500){loadSeen=loadTick;lastSheet=ts;const sh=$('sheet'),st=sh.scrollTop;drawSheet();sh.scrollTop=st}
  if(zt){const nz=cam.z+(zt.z-cam.z)*Math.min(1,dt*9);zoomAt(nz,zt.fx,zt.fy);if(Math.abs(zt.z-cam.z)<0.003)zt=null}
  updateCars(dt);render();
  requestAnimationFrame(loop);
