@@ -567,5 +567,75 @@ async function start(){
   requestAnimationFrame(loop);
  }catch(e){msg('Ошибка: '+e.message)}
 }
+/* ===== ИСПРАВЛЕНИЕ: машины не пропадают на стыках плиток ===== */
+function drawGround(x,y){
+ drawTerrain(x,y);
+ const i=x+y*N,k=Kd[i];
+ if(WT[i]||!k||KIND[k].type!=='road')return;
+ const sx=(x-y)*66,sy=(x+y)*33,z=zAt(x,y);
+ const m=(isRoad(x,y-1)?1:0)|(isRoad(x+1,y)?2:0)|(isRoad(x,y+1)?4:0)|(isRoad(x-1,y)?8:0);
+ const rc=STYLE.road(m);
+ ctx.drawImage(rc.c,0,0,rc.c.width,rc.c.height,sx+rc.ox,sy-z+33+rc.oy,rc.w,rc.h);
+}
+function drawObj(x,y){
+ const i=x+y*N,k=Kd[i];if(WT[i])return;
+ const sx=(x-y)*66,sy=(x+y)*33,z=zAt(x,y);
+ if(!k){
+  const d=DECT[i];
+  if(d){
+   const tr=STYLE.tree(d-1,Math.floor(hash(x,y,7)*3));
+   ctx.drawImage(tr.c,0,0,tr.c.width,tr.c.height,sx+tr.ox+(hash(x,y,11)-.5)*36,sy+33-z+tr.oy+(hash(x,y,13)-.5)*14,tr.w,tr.h);
+  }
+  return;
+ }
+ const K=KIND[k],L=Lv[i];
+ if(K.type==='road')return;
+ const cx=sx,cy=sy+33-z,im=getImg(stageOf(K,L));
+ let topY;
+ if(im){
+  const w=im.naturalWidth*SPR_SC,hh=im.naturalHeight*SPR_SC;
+  topY=cy+33+SPR_DY-hh;
+  ctx.drawImage(im,cx-w/2,topY,w,hh);
+ }else{
+  const spr=ART.get(fb(K),L,vOf(x,y));
+  ctx.drawImage(spr.c,0,0,spr.c.width,spr.c.height,cx+spr.ox,cy+spr.oy,spr.w,spr.h);
+  topY=cy+spr.oy+spr.by/ART.SC;
+  if(spr.smoke.length&&cam.z>0.35){
+   const t=performance.now()/1000;
+   for(const p of spr.smoke)for(let k2=0;k2<3;k2++){
+    const ph=(t*0.35+k2/3+p[0]*0.01)%1;
+    ctx.fillStyle='rgba(235,235,235,'+(0.55*(1-ph)).toFixed(2)+')';
+    ctx.beginPath();ctx.arc(cx+p[0]+ph*10,cy+p[1]-ph*34,3+ph*7,0,6.283);ctx.fill();
+   }
+  }
+ }
+ if(K.type!=='park'&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',cx,topY-6)}
+ if(cam.z>0.45){
+  ctx.fillStyle=L>=MAXL?'#e6b800':'rgba(10,20,30,0.8)';
+  ctx.beginPath();ctx.arc(cx+30,topY+10,10,0,6.283);ctx.fill();
+  ctx.fillStyle=L>=MAXL?'#222':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(L,cx+30,topY+14);
+ }
+}
+function render(){
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ ctx.fillStyle='#2d6a9f';ctx.fillRect(0,0,W,H);
+ ctx.translate(W/2+cam.x,H/2+cam.y);ctx.scale(cam.z,cam.z);
+ const [x0,x1,y0,y1]=visRange();
+ const bk=new Map();
+ for(const c of cars){const d=Math.floor(c.x+c.y+(c.tx-c.x+c.ty-c.y)*c.p+0.5);if(!bk.has(d))bk.set(d,[]);bk.get(d).push(c)}
+ for(let s=x0+y0;s<=x1+y1;s++){
+  for(let x=Math.max(x0,s-y1);x<=Math.min(x1,s-y0);x++)drawGround(x,s-x);
+ }
+ for(let s=x0+y0;s<=x1+y1;s++){
+  for(let x=Math.max(x0,s-y1);x<=Math.min(x1,s-y0);x++)drawObj(x,s-x);
+  const l=bk.get(s);if(l)for(const c of l)drawCar(c);
+ }
+ if(hover&&tool){
+  const [hx,hy]=hover;if(hx>=0&&hy>=0&&hx<N&&hy<N){
+   const sx=(hx-hy)*66,ty=(hx+hy)*33-zAt(hx,hy);
+   ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(sx,ty);ctx.lineTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.closePath();ctx.stroke();
+  }
+ }
+}
 start();
 </script></body></html>
