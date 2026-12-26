@@ -4312,4 +4312,11 @@ try{buildBar()}catch(e){}
 const _ds=drawSheet;
 drawSheet=function(){_ds();try{for(const ch of Array.from($('sheet').children))if(ch.style.display==='none')ch.style.display=''}catch(e){}};
 })();
+ /* исправление 2: банк не должен скрываться */
+(function(){
+const sh=$('sheet');
+const fix=()=>{try{for(const ch of Array.from(sh.children))if(ch.style&&ch.style.display==='none')ch.style.display=''}catch(e){}};
+new MutationObserver(fix).observe(sh,{childList:true});
+fix();
+})();
 </script></body></html>
