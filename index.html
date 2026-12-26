@@ -1825,4 +1825,204 @@ async function boot(){
 }
 boot();
 })();
+/* ===== БАНК: НАЛОГИ И КРЕДИТЫ, КНОПКА «АККАУНТ» ===== */
+(function(){
+const OFFERS=[
+ {id:'micro',icon:'🪙',name:'Микрозайм',amt:1000,rate:0.0025,note:'Небольшая сумма, низкая ставка'},
+ {id:'std',icon:'🏦',name:'Стандартный',amt:5000,rate:0.003,note:'Обычные условия'},
+ {id:'biz',icon:'🏢',name:'Бизнес-кредит',amt:25000,rate:0.0045,note:'Для крупных строек'},
+ {id:'big',icon:'💼',name:'Крупный проект',amt:100000,rate:0.007,note:'Большая сумма, высокая ставка'},
+ {id:'risk',icon:'🎲',name:'Рисковый',amt:500000,rate:0.012,note:'Огромные деньги, но очень дорого'}];
+const pct=r=>(r*100).toFixed(2).replace('.',',')+'%';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=x=>fmt(Math.round(x));
+
+function loans(){
+ if(!Array.isArray(S.loans)){S.loans=[];if(S.loan>0)S.loans.push({n:'Прежний кредит',bal:S.loan,rate:0.003})}
+ const sum=S.loans.reduce((s,l)=>s+l.bal,0);
+ if(Math.abs(sum-S.loan)>1){
+  const d=S.loan-sum;
+  if(d>0)S.loans.push({n:'Кредит',bal:d,rate:0.003});
+  else{let r=-d;for(const l of S.loans){const c=Math.min(l.bal,r);l.bal-=c;r-=c}}
+ }
+ S.loans=S.loans.filter(l=>l.bal>0.5);
+ S.loan=S.loans.reduce((s,l)=>s+l.bal,0);
+ return S.loans;
+}
+function bld(){
+ const cnt={};let n=0,v=0,lv=0,mx=0,roads=0;
+ for(let i=0;i<N*N;i++){
+  const k=Kd[i];if(!k)continue;const K=KIND[k];if(!K)continue;
+  const L=Lv[i]||1;n++;v+=costOf(K,L);
+  if(K.type==='road')roads++;else{lv+=L;if(L>=MAXL)mx++}
+  const c=cnt[K.cat]||(cnt[K.cat]={n:0,l:0});c.n++;c.l+=L;
+ }
+ return {n,v,cnt,mx,lv,roads};
+}
+function capital(){
+ let w={total:0,cash:S.money,dep:0,btc:0,stk:0};
+ try{w=worth()}catch(e){}
+ const b=bld();
+ return {w,b,all:Math.max(0,w.total)+b.v};
+}
+function debtLimit(){return Math.round(5000+0.5*capital().all)}
+
+/* ----- вкладка «Налоги» ----- */
+function taxBody(body){
+ const bx=mkEl('div','bbox','<h4>Налог на доходы жителей</h4>');
+ bx.appendChild(mkEl('div','',"<div style='font-size:34px;font-weight:800;color:#ffd166'>"+S.tax+"%</div>"));
+ const pen=Math.max(0,S.tax-20)*3;
+ bx.appendChild(mkEl('div','mut','Доход города за ход: <b>'+money(stats.income||0)+' 💰</b>. '+(pen>0?'Налог выше 20% снижает настроение жителей примерно на '+pen+'%.':'До 20% жители не жалуются.')));
+ const set=v=>{S.tax=clamp(v,0,40);try{save()}catch(e){}refreshBank()};
+ const r=mkEl('div','chips');
+ r.appendChild(btn('− 2','',()=>set(S.tax-2)));
+ r.appendChild(btn('+ 2','',()=>set(S.tax+2)));
+ bx.appendChild(r);
+ const p=mkEl('div','chips');
+ for(const v of [5,10,15,20,25,30])p.appendChild(btn(v+'%',S.tax===v?'on':'',()=>set(v)));
+ bx.appendChild(p);
+ body.appendChild(bx);
+}
+
+/* ----- вкладка «Кредиты» ----- */
+function loanBody(body){
+ const L=loans(),debt=S.loan,lim=debtLimit(),free=Math.max(0,lim-debt);
+ let per=0;for(const l of L)per+=l.bal*l.rate;
+ const sm=mkEl('div','bbox','<h4>Ваши долги</h4><div class="mut">Долг: <b>'+money(debt)+' 💰</b> · лимит: <b>'+money(lim)+'</b> · доступно: <b>'+money(free)+'</b></div><div class="mut">Проценты за ход: <b>'+money(per)+' 💰</b></div>');
+ body.appendChild(sm);
+ const of=mkEl('div','bbox','<h4>Предложения банка</h4><div class="mut">Чем больше сумма, тем выше ставка за ход.</div>');
+ for(const o of OFFERS){
+  const row=mkEl('div','row');row.style.cssText='margin:8px 0;align-items:center';
+  const info=mkEl('div','','<b>'+o.icon+' '+o.name+'</b><div class="mut">'+money(o.amt)+' 💰 · '+pct(o.rate)+' за ход</div><div class="mut">'+o.note+'</div>');
+  info.style.flex='1';row.appendChild(info);
+  row.appendChild(btn('Взять','go',()=>{
+   const cur=loans().reduce((s,l)=>s+l.bal,0);
+   if(cur+o.amt>debtLimit()){msg('Превышен лимит долга',2500);return}
+   S.money+=o.amt;S.loans.push({n:o.name,bal:o.amt,rate:o.rate});loans();
+   try{save()}catch(e){}msg('Получено '+money(o.amt)+' 💰',2500);refreshBank();
+  }));
+  of.appendChild(row);
+ }
+ body.appendChild(of);
+ const my=mkEl('div','bbox','<h4>Действующие кредиты</h4>');
+ if(!L.length)my.appendChild(mkEl('div','mut','Кредитов нет.'));
+ L.forEach(l=>{
+  const row=mkEl('div','row');row.style.cssText='margin:8px 0;align-items:center';
+  const info=mkEl('div','','<b>'+esc(l.n)+'</b><div class="mut">Остаток '+money(l.bal)+' 💰 · '+pct(l.rate)+' за ход</div>');
+  info.style.flex='1';row.appendChild(info);
+  const pay=amt=>()=>{
+   const p=Math.min(amt,l.bal,S.money);
+   if(p<=0){msg('Нет денег для погашения',2000);return}
+   S.money-=p;l.bal-=p;loans();try{save()}catch(e){}refreshBank();
+  };
+  row.appendChild(btn('−1000','',pay(1000)));
+  row.appendChild(btn('Всё','x',pay(l.bal)));
+  my.appendChild(row);
+ });
+ body.appendChild(my);
+}
+
+/* ----- встраиваем вкладки в банк ----- */
+const TABX=[['tax','🧾 Налоги'],['loan','💳 Кредиты']];
+{
+ const _db=drawBank;
+ drawBank=function(){
+  const keep=BU.tab,extra=TABX.some(t=>t[0]===keep);
+  if(extra)BU.tab='ov';
+  _db();
+  BU.tab=keep;
+  const sh=$('sheet'),tabs=sh.querySelector('.tabs');
+  if(!tabs)return;
+  for(const c of tabs.children)if(extra)c.classList.remove('on');
+  for(const [id,t] of TABX)tabs.appendChild(btn(t,'tab'+(keep===id?' on':''),()=>{BU.tab=id;refreshBank()}));
+  if(extra){
+   const body=sh.lastElementChild;
+   if(body){body.innerHTML='';(keep==='tax'?taxBody:loanBody)(body)}
+  }
+ };
+}
+
+/* ----- проценты по разным ставкам ----- */
+{
+ const _tk=tick;
+ tick=function(){
+  _tk();
+  try{
+   const Ls=loans();let ex=0;
+   for(const l of Ls)ex+=l.bal*(l.rate-0.003);
+   S.money-=ex;
+   if(stats&&stats.income!=null)stats.income=Math.round(stats.income-ex);
+  }catch(e){}
+ };
+}
+
+/* ----- окно «Аккаунт» ----- */
+function line(l,v){return '<div style="display:flex;justify-content:space-between;gap:8px;margin:3px 0"><span class="mut">'+l+'</span><b>'+v+'</b></div>'}
+function drawAccount(){
+ const sh=$('sheet');sh.innerHTML='';sh.style.display='block';
+ sh.appendChild(mkEl('div','grip'));
+ const hd=mkEl('div','hd');hd.appendChild(mkEl('h3','','👤 Аккаунт'));hd.appendChild(btn('✕','x',closeSheet));sh.appendChild(hd);
+ const Y=window.YW,C=Y&&Y.CUR;
+ const pr=mkEl('div','bbox');
+ if(C&&C.user){
+  const p=C.profile||{},no='#'+String(p.playerNo||0).padStart(6,'0');
+  pr.innerHTML='<div style="font-size:22px;font-weight:800">'+esc(p.nick||C.user.displayName||'Игрок')+'</div>'
+   +line('ID игрока','<span style="color:#ffd166">'+no+'</span>')
+   +line('Почта',esc(C.user.email||'—'))
+   +'<div class="mut" style="word-break:break-all">UID: '+esc(C.user.uid)+'</div>'
+   +'<div class="mut" style="margin:6px 0">'+esc(C.status||'☁ Подключено')+'</div>';
+  const r=mkEl('div','chips');
+  r.appendChild(btn('☁ Синхронизировать','',async()=>{msg('Синхронизация…',1500);const ok=await Y.push(true);msg(ok?'☁ Сохранено':'⚠ Не удалось сохранить',2500);drawAccount()}));
+  r.appendChild(btn('Выйти','x',()=>Y.out()));
+  pr.appendChild(r);
+ }else{
+  pr.innerHTML='<div style="font-size:20px;font-weight:800">Гость</div><div class="mut">Прогресс хранится только на этом устройстве.</div>';
+  pr.appendChild(btn('Войти или создать аккаунт','go',()=>{localStorage.removeItem('yw_mode');location.reload()}));
+ }
+ sh.appendChild(pr);
+ const cp=capital(),w=cp.w,b=cp.b;
+ const cb=mkEl('div','bbox','<h4>Капитал</h4>'
+  +line('Наличные',money(S.money)+' 💰')
+  +line('Вклады',money(w.dep||0)+' 💰')
+  +line('Bitcoin',money(w.btc||0)+' 💰')
+  +line('Акции',money(w.stk||0)+' 💰')
+  +line('Стоимость построек',money(b.v)+' 💰')
+  +line('Кредиты',money(S.loan||0)+' 💰')
+  +line('Всего (банк + постройки)',money(cp.all)+' 💰'));
+ sh.appendChild(cb);
+ const ci=mkEl('div','bbox','<h4>Город</h4>'
+  +line('День',S.day)
+  +line('Жители / рабочие места',(stats.pop||0)+' / '+(stats.jobs||0))
+  +line('Доход за ход',money(stats.income||0)+' 💰')
+  +line('Налог',S.tax+'%'));
+ sh.appendChild(ci);
+ const nb=b.n-b.roads;
+ let h='<h4>Постройки</h4>'+line('Всего построек',nb)+line('Дорог (клеток)',b.roads)+line('Средний уровень',nb?(b.lv/nb).toFixed(1):'—')+line('Максимального уровня',b.mx);
+ for(const c of CATS){const x=b.cnt[c.id];if(x&&c.id!=='road')h+=line(c.icon+' '+c.name,x.n+' · ур. '+(x.l/x.n).toFixed(1))}
+ sh.appendChild(mkEl('div','bbox',h));
+}
+{
+ const _ds=drawSheet;
+ drawSheet=function(){
+  if(view&&view.s==='acc'){drawAccount();return}
+  _ds();
+ };
+}
+
+/* ----- кнопка «Налоги» → «Аккаунт» ----- */
+function patchBar(){
+ const bar=$('bar');if(!bar)return;
+ for(const b of [...bar.querySelectorAll('button')]){
+  if(b.dataset.acc||!/Налог/.test(b.textContent))continue;
+  const c=b.cloneNode(true);
+  const tw=document.createTreeWalker(c,NodeFilter.SHOW_TEXT);let n;
+  while((n=tw.nextNode())){n.nodeValue=n.nodeValue.replace('Налоги','Аккаунт').replace('💳','👤')}
+  c.dataset.acc='1';
+  c.onclick=()=>openSheet({s:'acc'});
+  b.replaceWith(c);
+ }
+}
+new MutationObserver(patchBar).observe($('bar'),{childList:true});
+patchBar();
+})(); 
 </script></body></html>
