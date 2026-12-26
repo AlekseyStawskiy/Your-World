@@ -3074,4 +3074,188 @@ document.head.appendChild(css);
  });
 }
 })(); 
+ /* ===== КАЗИНО, ЧАСТЬ 3: колесо удачи и скретч-карты ===== */
+(function(){
+if(!window.YWC||window.YWC._p3)return;
+YWC._p3=1;
+const A=YWC.api,rnd=A.rnd;
+const cs=()=>S.cas||(S.cas={bet:0,win:0,rounds:0,daily:0});
+const gift=n=>{S.money+=Math.floor(n);A.refresh();try{save()}catch(e){}};
+{const _tk=tick;tick=function(){const m0=S.money;_tk();try{const c=S.cas;if(c&&c.boostUntil>Date.now()){const d=S.money-m0;if(d>0)S.money+=d*0.5}}catch(e){}}}
+const css=document.createElement('style');
+css.textContent=
+'.scw{position:relative;width:300px;height:200px;margin:8px auto;border-radius:14px;overflow:hidden;border:2px solid #d4a017}'
++'.scg{position:absolute;left:0;top:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);background:#f7f0dc}'
++'.scg div{display:flex;align-items:center;justify-content:center;font-weight:900;color:#5a0f22;font-size:17px;border:1px solid #d9c7a0}'
++'.scg div.hit{background:#ffd166;animation:chit .45s infinite alternate}'
++'.scc{position:absolute;left:0;top:0;width:300px;height:200px;touch-action:none}';
+document.head.appendChild(css);
+
+/* ---------- КОЛЕСО УДАЧИ ---------- */
+{
+ const SEG=[
+  {l:'5 000',k:'m',v:5000,w:28,c:'#1b5e3a'},{l:'⚡ +50%',k:'b',w:14,c:'#7a3d00'},
+  {l:'10 000',k:'m',v:10000,w:24,c:'#24415c'},{l:'🎟 Скретч',k:'s',w:5,c:'#5a2a7a'},
+  {l:'25 000',k:'m',v:25000,w:16,c:'#1b5e3a'},{l:'50 000',k:'m',v:50000,w:10,c:'#24415c'},
+  {l:'100 000',k:'m',v:100000,w:2.5,c:'#7a1020'},{l:'💎 500 000',k:'m',v:500000,w:0.5,c:'#b07d0c'}];
+ const TW=SEG.reduce((s,x)=>s+x.w,0);
+ const pick=()=>{let r=rnd()*TW;for(let i=0;i<SEG.length;i++){r-=SEG[i].w;if(r<0)return i}return 0};
+ YWC._wheel={SEG,pick};
+ let raf=0,resolveSpin=null,busy=false;
+ YWC.add({id:'wheel',icon:'🎁',name:'Колесо удачи',note:'Бесплатно раз в день',
+  stop(){cancelAnimationFrame(raf);if(resolveSpin){const r=resolveSpin;resolveSpin=null;r()}},
+  render(st,Aa){
+   const wrap=document.createElement('div');wrap.style.textAlign='center';
+   const cv=document.createElement('canvas');cv.width=520;cv.height=520;cv.style.cssText='width:280px;height:280px;max-width:92%';wrap.appendChild(cv);
+   const g=cv.getContext('2d'),SEC=Math.PI*2/SEG.length;
+   let ang=0;
+   function draw(){
+    const R=245,cx=260,cy=262;g.clearRect(0,0,520,520);
+    g.beginPath();g.arc(cx,cy,R+10,0,6.283);g.fillStyle='#6b3d0c';g.fill();
+    SEG.forEach((s,i)=>{
+     const a0=ang+i*SEC;
+     g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,R,a0,a0+SEC);g.closePath();g.fillStyle=s.c;g.fill();g.strokeStyle='#d4a017';g.lineWidth=3;g.stroke();
+     g.save();g.translate(cx,cy);g.rotate(a0+SEC/2);g.fillStyle='#fff';g.font='bold 26px sans-serif';g.textAlign='right';g.fillText(s.l,R-18,9);g.restore();
+    });
+    g.beginPath();g.arc(cx,cy,34,0,6.283);g.fillStyle='#d4a017';g.fill();
+    g.beginPath();g.moveTo(cx-16,cy-R-22);g.lineTo(cx+16,cy-R-22);g.lineTo(cx,cy-R+8);g.closePath();g.fillStyle='#ffd166';g.fill();
+   }
+   draw();
+   const out=document.createElement('div');out.className='win';wrap.appendChild(out);
+   const info=document.createElement('div');info.style.cssText='font-size:13px;color:#e8c98a;margin:4px 0';wrap.appendChild(info);
+   const btn=document.createElement('button');btn.className='gold';wrap.appendChild(btn);
+   const today=()=>new Date().toLocaleDateString('ru-RU');
+   function upd(){
+    const c=cs(),used=c.wheel===today();
+    btn.disabled=used||busy;btn.textContent=used?'Следующее вращение завтра':'КРУТИТЬ БЕСПЛАТНО';
+    let t='Призы: 5k–500k 💰, бонус дохода +50% на 10 минут, бесплатный скретч.';
+    if(c.boostUntil>Date.now())t+=' Бонус дохода активен до '+new Date(c.boostUntil).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'.';
+    if(c.free)t+=' Бесплатных скретчей: '+c.free+'.';
+    info.textContent=t;
+   }
+   btn.onclick=async()=>{
+    const c=cs();if(busy||c.wheel===today())return;
+    c.wheel=today();busy=true;upd();out.textContent='';out.className='win';
+    const idx=pick(),A0=ang,Aend=-Math.PI/2-(idx+0.5)*SEC;
+    const Wend=Aend+(Math.ceil((A0-Aend)/(Math.PI*2))+5)*Math.PI*2;
+    const T=4600,t0=performance.now();
+    await new Promise(res=>{
+     resolveSpin=res;
+     const f=now=>{const t=Math.min(1,(now-t0)/T),e=1-Math.pow(1-t,3);ang=A0+(Wend-A0)*e;draw();if(t<1)raf=requestAnimationFrame(f);else res()};
+     raf=requestAnimationFrame(f);
+    });
+    resolveSpin=null;ang=ang%(Math.PI*2);draw();
+    const s=SEG[idx];let txt;
+    if(s.k==='m'){gift(s.v);txt='+'+fmt(s.v)+' 💰'}
+    else if(s.k==='b'){const base=Math.max(Date.now(),c.boostUntil||0);c.boostUntil=base+10*60000;txt='⚡ Доход +50% на 10 минут';try{save()}catch(e){}}
+    else{c.free=(c.free||0)+1;txt='🎟 Бесплатный скретч';try{save()}catch(e){}}
+    out.textContent=txt;
+    if(idx===7)A.toast('💎 ДЖЕКПОТ КОЛЕСА!',3000);
+    busy=false;upd();
+   };
+   upd();
+   st.appendChild(wrap);
+  }
+ });
+}
+
+/* ---------- СКРЕТЧ-КАРТЫ ---------- */
+{
+ const VAL=[1,2,5,10,50,500],PW=[.17,.10,.045,.016,.002,.00017];
+ function roll(u){let a=0;for(let i=0;i<6;i++){a+=PW[i];if(u<a)return VAL[i]}return 0}
+ function layout(m){
+  const cells=[],cnt={};
+  if(m){cells.push(m,m,m);cnt[m]=3}
+  while(cells.length<6){
+   const v=VAL[Math.floor(rnd()*6)];
+   if((cnt[v]||0)>=(v===m?3:2))continue;
+   cnt[v]=(cnt[v]||0)+1;cells.push(v);
+  }
+  for(let i=5;i>0;i--){const j=Math.floor(rnd()*(i+1));[cells[i],cells[j]]=[cells[j],cells[i]]}
+  return cells;
+ }
+ const winOf=cells=>{const c={};for(const v of cells)c[v]=(c[v]||0)+1;for(const v in c)if(c[v]>=3)return +v;return 0};
+ YWC._scratch={roll,layout,winOf,PW,VAL};
+ let live=null;
+ YWC.add({id:'scratch',icon:'🎟',name:'Скретч-карты',note:'Три одинаковых — выигрыш · отдача 94%',
+  stop(){if(live)live()},
+  render(st,Aa){
+   const wrap=document.createElement('div');wrap.style.textAlign='center';
+   const info=document.createElement('div');info.style.cssText='font-size:13px;color:#e8c98a;margin:4px 0';
+   info.textContent='Сотрите защитный слой пальцем. Три одинаковые суммы — вы их выигрываете. Призы до ×500 от цены карты.';
+   wrap.appendChild(info);
+   const box=document.createElement('div');box.className='scw';
+   const grid=document.createElement('div');grid.className='scg';box.appendChild(grid);
+   const cv=document.createElement('canvas');cv.width=600;cv.height=400;cv.className='scc';box.appendChild(cv);
+   wrap.appendChild(box);
+   const out=document.createElement('div');out.className='win';wrap.appendChild(out);
+   const row=document.createElement('div');row.className='chips';row.style.justifyContent='center';wrap.appendChild(row);
+   const g=cv.getContext('2d');
+   let card=null;
+   function cover(){
+    g.globalCompositeOperation='source-over';
+    const gr=g.createLinearGradient(0,0,600,400);gr.addColorStop(0,'#c9c9d1');gr.addColorStop(.5,'#8e8e99');gr.addColorStop(1,'#b8b8c2');
+    g.fillStyle=gr;g.fillRect(0,0,600,400);
+    g.fillStyle='#55555f';g.font='bold 54px sans-serif';g.textAlign='center';g.fillText('СТИРАЙТЕ',300,225);
+    cv.style.display='';cv.style.opacity=1;
+   }
+   function buttons(){
+    row.innerHTML='';
+    const c=cs();
+    const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;b.className='gold';b.style.fontSize='14px';row.appendChild(b)};
+    if(card){mk('Стереть всё',()=>finishCard());return}
+    for(const p of [500,5000,50000])mk('Карта '+fmt(p),()=>buy(p,false));
+    if(c.free>0)mk('🎟 Бесплатная ('+c.free+')',()=>buy(500,true));
+   }
+   function buy(price,free){
+    if(card)return;
+    if(free){const c=cs();if(!(c.free>0))return;c.free--}
+    else if(!Aa.take(price))return;
+    const m=roll(rnd()),cells=layout(m);
+    card={price,free,m,cells,done:false,drawing:false,lx:0,ly:0,mv:0};
+    grid.innerHTML='';
+    cells.forEach(v=>{const d=document.createElement('div');d.textContent=fmt(v*price);d.dataset.v=v;grid.appendChild(d)});
+    out.textContent='';out.className='win';
+    cover();buttons();
+    live=()=>finishCard(true);
+   }
+   function finishCard(silent){
+    if(!card||card.done)return;
+    card.done=true;
+    const win=card.m*card.price;
+    if(win>0){if(card.free)gift(win);else Aa.give(win)}
+    cv.style.opacity=0;
+    for(const d of grid.children)if(+d.dataset.v===card.m&&card.m)d.className='hit';
+    if(win>0){out.textContent='Выигрыш '+fmt(win)+' 💰 (×'+card.m+')';out.className='win'}
+    else{out.textContent='Не повезло';out.className='win lose'}
+    if(card.m>=50)Aa.toast('🎟 Крупный выигрыш ×'+card.m+'!',3000);
+    card=null;live=null;
+    setTimeout(()=>{cv.style.display='none'},300);
+    buttons();
+   }
+   function scratch(e){
+    if(!card||!card.drawing)return;
+    const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*400/r.height;
+    g.globalCompositeOperation='destination-out';g.lineCap='round';g.lineJoin='round';g.lineWidth=60;
+    g.beginPath();g.moveTo(card.lx,card.ly);g.lineTo(x,y);g.stroke();
+    card.lx=x;card.ly=y;
+    if(++card.mv%10===0){
+     const d=g.getImageData(0,0,600,400).data;let n=0,t=0;
+     for(let yy=10;yy<400;yy+=20)for(let xx=10;xx<600;xx+=20){t++;if(d[(yy*600+xx)*4+3]<30)n++}
+     if(n/t>0.55)finishCard();
+    }
+   }
+   cv.addEventListener('pointerdown',e=>{if(!card)return;try{cv.setPointerCapture(e.pointerId)}catch(_){}const r=cv.getBoundingClientRect();card.drawing=true;card.lx=(e.clientX-r.left)*600/r.width;card.ly=(e.clientY-r.top)*400/r.height;scratch(e)});
+   cv.addEventListener('pointermove',scratch);
+   const up=()=>{if(card)card.drawing=false};
+   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+   const demo=[1,2,5,0,10,1];
+   grid.innerHTML='';demo.forEach(()=>{const d=document.createElement('div');d.textContent='?';grid.appendChild(d)});
+   cv.style.display='none';
+   buttons();
+   st.appendChild(wrap);
+  }
+ });
+}
+})();
 </script></body></html>
