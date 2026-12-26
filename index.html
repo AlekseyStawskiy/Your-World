@@ -4794,7 +4794,20 @@ new MutationObserver(fixTb).observe(tb,{childList:true,subtree:true});
  setInterval(()=>{if(ov&&ov.style.display!=='none'&&els.bal)els.bal.textContent='💰 '+nf(S.money)},400);
  let sched=false;
  const findBtn=()=>{const r=document.getElementById('cas');if(!r)return null;for(const b of r.querySelectorAll('button'))if(/БРОСИТЬ/i.test(b.textContent||''))return b;return null};
+  const isPlinko=()=>{
+  const r=document.getElementById('cas');if(!r)return false;
+  const t=((r.querySelector('.cst')||r).textContent)||'';
+  return /БРОСИТЬ/.test(t)&&/Низкий/.test(t)&&/Высокий/.test(t)&&/0\.35/.test(t);
+ };
  const ensure=()=>{sched=false;try{
+  const old=document.getElementById('ywBalls');if(old)old.remove();
+  const mine=document.getElementById('ywPlOpen');
+  if(!isPlinko()){if(mine)mine.remove();return}
+  const b=findBtn();if(!b||mine)return;
+  const o=mk('div','margin:10px auto;width:max-content;max-width:90%;text-align:center;border:2px solid #ffd166;border-radius:28px;padding:12px 22px;background:#6b1b2e;color:#ffe39a;font-weight:900;font-size:16px','🎱 Плинко: много шариков');
+  o.id='ywPlOpen';o.onclick=open;
+  b.parentNode.insertBefore(o,b);
+ }catch(e){}};
   const old=document.getElementById('ywBalls');if(old)old.remove();
   const b=findBtn();if(!b||document.getElementById('ywPlOpen'))return;
   const o=mk('div','margin:10px auto;width:max-content;max-width:90%;text-align:center;border:2px solid #ffd166;border-radius:28px;padding:12px 22px;background:#6b1b2e;color:#ffe39a;font-weight:900;font-size:16px','🎱 Плинко: много шариков');
