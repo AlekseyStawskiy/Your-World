@@ -8,29 +8,30 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2d6a9f;font-family:sa
 canvas#c{display:block;width:100%;height:100%}
 #top{position:fixed;top:0;left:0;right:0;background:rgba(15,25,35,.88);color:#fff;font-size:13px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:2px 12px}
 #msg{position:fixed;top:64px;left:8px;right:8px;color:#fff;font-size:12px;text-shadow:0 0 3px #000;pointer-events:none}
-#bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,25,35,.94);display:flex;gap:6px;padding:6px;justify-content:center}
+#bar{z-index:10;position:fixed;bottom:0;left:0;right:0;background:rgba(15,25,35,.94);display:flex;gap:6px;padding:6px;justify-content:center}
 #tb{position:fixed;left:8px;right:8px;bottom:62px;background:#d98c1f;color:#fff;border-radius:10px;padding:8px 10px;font-size:13px;display:none;align-items:center;justify-content:space-between;gap:8px}
 button{background:#2f5d8a;color:#fff;border:0;border-radius:8px;padding:9px 10px;font-size:14px}
 button.big{background:#2e9b57;font-weight:bold;flex:1}
 button.on{background:#d98c1f}
 button.x{background:#a33}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:66vh;overflow:auto;background:#142231;color:#fff;border-radius:14px 14px 0 0;padding:10px;display:none;box-shadow:0 -4px 16px #0009}
+#sheet{z-index:20;position:fixed;left:0;right:0;bottom:0;max-height:70vh;overflow:auto;background:#142231;color:#fff;border-radius:14px 14px 0 0;padding:10px;display:none;box-shadow:0 -4px 16px #0009}
 #sheet h3{margin:4px 0 8px;font-size:17px}
 .g2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .card{background:#24415c;border-radius:10px;padding:8px;text-align:center;font-size:13px}
 .card b{display:block;font-size:15px;margin:2px 0}
-.pv{width:72px;height:72px}
+.pv{width:84px;height:84px}
 .lv{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 .lv button{min-width:36px;padding:8px 4px}
 .row{display:flex;gap:8px;align-items:center;margin:6px 0}
 .sm{font-size:13px;color:#cfe3f5;margin:3px 0}
 </style></head><body>
 <canvas id="c"></canvas><div id="top"></div><div id="msg"></div><div id="tb"></div><div id="sheet"></div><div id="bar"></div>
+<script src="art.js"></script>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand();}catch(e){}}
 const N=96,SAVE='magnat_v2',TICK=3000,HS=30,MAXL=10;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
+let W,H,dpr=Math.min(window.devicePixelRatio||1,1.5);
 function resize(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr}
 addEventListener('resize',resize);resize();
 const $=id=>document.getElementById(id);
@@ -40,7 +41,7 @@ function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt
 
 const F={};
 async function loadSheets(){
- for(const s of ['cityTiles_sheet','buildingTiles_sheet','sheet_allCars']){
+ for(const s of ['cityTiles_sheet','sheet_allCars']){
   const xml=await (await fetch(s+'.xml')).text();
   const doc=new DOMParser().parseFromString(xml,'text/xml');
   const img=new Image();img.src=s+'.png';await img.decode();
@@ -131,9 +132,6 @@ function drawTerrain(x,y){
 }
 
 /* ===== Каталог построек ===== */
-const PAD=i=>String(i).padStart(3,'0');
-const bl=a=>a.map(i=>'buildingTiles_'+PAD(i));
-const cl=a=>a.map(i=>'cityTiles_'+PAD(i));
 const CATS=[
  {id:'road',name:'Дороги',icon:'🛣️'},
  {id:'res',name:'Жилые дома',icon:'🏠'},
@@ -142,20 +140,20 @@ const CATS=[
  {id:'farm',name:'Ферма',icon:'🌾'},
  {id:'park',name:'Парки',icon:'🌳'}];
 const KIND=[null,
- {id:1,cat:'road',type:'road',name:'Дорога',base:20,v:0,tiers:[]},
- {id:2,cat:'res',type:'house',name:'Кирпичный дом',base:200,v:6,tiers:bl([32,14,21,36,30])},
- {id:3,cat:'res',type:'house',name:'Светлый дом',base:260,v:8,tiers:bl([38,37,22,29,36])},
- {id:4,cat:'com',type:'shop',name:'Лавка',base:300,v:5,tiers:bl([23,3,4,28,26])},
- {id:5,cat:'com',type:'shop',name:'Бутик',base:380,v:7,tiers:bl([1,2,9,10,34])},
- {id:6,cat:'com',type:'shop',name:'Супермаркет',base:520,v:10,tiers:bl([24,31,7,8,0])},
- {id:7,cat:'ind',type:'fact',name:'Завод',base:500,v:4,tiers:bl([35,11,27,25,33])},
- {id:8,cat:'ind',type:'store',name:'Склад',base:350,v:150,tiers:bl([105,112,11,27,35])},
- {id:9,cat:'farm',type:'farm',name:'Поле',base:250,v:3,tiers:cl([59,61,68,69,62])},
- {id:10,cat:'farm',type:'farm',name:'Фруктовый сад',base:400,v:5,tiers:cl([67,61,68,69,62])},
- {id:11,cat:'park',type:'park',name:'Парк',base:100,v:1,tiers:cl([67])}
+ {id:1,cat:'road',type:'road',name:'Дорога',base:20,v:0},
+ {id:2,cat:'res',type:'house',name:'Кирпичный дом',base:200,v:6},
+ {id:3,cat:'res',type:'house',name:'Светлый дом',base:260,v:8},
+ {id:4,cat:'com',type:'shop',name:'Лавка',base:300,v:5},
+ {id:5,cat:'com',type:'shop',name:'Бутик',base:380,v:7},
+ {id:6,cat:'com',type:'shop',name:'Супермаркет',base:520,v:10},
+ {id:7,cat:'ind',type:'fact',name:'Завод',base:500,v:4},
+ {id:8,cat:'ind',type:'store',name:'Склад',base:350,v:150},
+ {id:9,cat:'farm',type:'farm',name:'Поле',base:250,v:3},
+ {id:10,cat:'farm',type:'farm',name:'Фруктовый сад',base:400,v:5},
+ {id:11,cat:'park',type:'park',name:'Парк',base:100,v:1}
 ];
 const costOf=(K,L)=>Math.round(K.base*Math.pow(L,1.6));
-const tierName=(K,L)=>K.tiers.length?K.tiers[Math.min(K.tiers.length-1,Math.floor((L-1)*K.tiers.length/MAXL))]:null;
+const vOf=(x,y)=>(x*7+y*13)%3;
 const JOBS={shop:4,fact:6,farm:3,store:2};
 const UPK={house:1,shop:2,fact:6,farm:2,store:1,park:0.5};
 function statText(K,L){
@@ -235,7 +233,10 @@ function tick(){
 }
 
 /* ===== Камера и рисование ===== */
-let cam={x:0,y:0,z:0.55};
+let cam={x:0,y:0,z:0.55},zt=null;
+const ZMIN=0.15,ZMAX=2.4;
+function zoomAt(nz,fx,fy){nz=clamp(nz,ZMIN,ZMAX);const r=nz/cam.z;cam.x=(fx-W/2)-((fx-W/2)-cam.x)*r;cam.y=(fy-H/2)-((fy-H/2)-cam.y)*r;cam.z=nz}
+function zoomBy(f){zt={z:clamp((zt?zt.z:cam.z)*f,ZMIN,ZMAX),fx:W/2,fy:H/2}}
 function home(){const C=N/2;cam.x=0;cam.y=-((C+C)*33+33-zAt(C,C))*cam.z}
 function drawF(f,sx,sy,z){
  const bottom=sy+33+f.w/4+35-z;
@@ -257,14 +258,22 @@ function drawCell(x,y){
   if(roadBy[m])drawF(roadBy[m],sx,sy,z);else procRoad(sx,sy,m,z);
   return;
  }
- const f=F[tierName(K,L)];
- if(f)drawF(f,sx,sy,z);
- const top=sy+33-z-60;
- if(K.type!=='park'&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',sx,top-4)}
- if(cam.z>0.3){
+ const cx=sx,cy=sy+33-z,spr=ART.get(K,L,vOf(x,y));
+ ctx.drawImage(spr.c,0,0,spr.c.width,spr.c.height,cx+spr.ox,cy+spr.oy,spr.w,spr.h);
+ const topY=cy+spr.oy+spr.by/ART.SC;
+ if(spr.smoke.length&&cam.z>0.35){
+  const t=performance.now()/1000;
+  for(const p of spr.smoke)for(let k=0;k<3;k++){
+   const ph=(t*0.35+k/3+p[0]*0.01)%1;
+   ctx.fillStyle='rgba(235,235,235,'+(0.55*(1-ph)).toFixed(2)+')';
+   ctx.beginPath();ctx.arc(cx+p[0]+ph*10,cy+p[1]-ph*34,3+ph*7,0,6.283);ctx.fill();
+  }
+ }
+ if(K.type!=='park'&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',cx,topY-6)}
+ if(cam.z>0.45){
   ctx.fillStyle=L>=MAXL?'#e6b800':'rgba(10,20,30,0.8)';
-  ctx.beginPath();ctx.arc(sx+34,top+14,11,0,6.283);ctx.fill();
-  ctx.fillStyle=L>=MAXL?'#222':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(L,sx+34,top+18);
+  ctx.beginPath();ctx.arc(cx+30,topY+10,10,0,6.283);ctx.fill();
+  ctx.fillStyle=L>=MAXL?'#222':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(L,cx+30,topY+14);
  }
 }
 
@@ -343,7 +352,7 @@ function pickCell(px,py){
 }
 const ptrs=new Map();let moved=0,pinch=0,lastMid=null,lastPaint=-1;
 const isRoadTool=()=>tool&&tool.kid===1;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;pinch=0;lastMid=null;lastPaint=-1;hover=pickCell(e.clientX,e.clientY)});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;pinch=0;lastMid=null;lastPaint=-1;zt=null;hover=pickCell(e.clientX,e.clientY)});
 cv.addEventListener('pointermove',e=>{
  const p=ptrs.get(e.pointerId);if(!p)return;
  const dx=e.clientX-p.x,dy=e.clientY-p.y;
@@ -356,7 +365,7 @@ cv.addEventListener('pointermove',e=>{
   }else{cam.x+=dx;cam.y+=dy;if(tool)hover=pickCell(e.clientX,e.clientY)}
  }else if(ptrs.size===2){
   const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
-  if(pinch)cam.z=clamp(cam.z*d/pinch,0.2,1.6);
+  if(pinch)zoomAt(cam.z*d/pinch,mx,my);
   if(lastMid){cam.x+=mx-lastMid[0];cam.y+=my-lastMid[1]}
   pinch=d;lastMid=[mx,my];moved=99;
  }
@@ -366,6 +375,7 @@ cv.addEventListener('pointerup',e=>{
  if(wasOne&&moved<8){const [gx,gy]=pickCell(e.clientX,e.clientY);tap(gx,gy)}
  if(ptrs.size<2){pinch=0;lastMid=null}
 });
+cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(cam.z*Math.exp(-e.deltaY*0.0015),e.clientX,e.clientY)},{passive:false});
 cv.addEventListener('pointercancel',e=>ptrs.delete(e.pointerId));
 
 function place(x,y,quiet){
@@ -390,12 +400,12 @@ function tap(x,y){
 
 /* ===== Интерфейс ===== */
 let view=null;
-function openSheet(v){view=v;drawSheet()}
-function closeSheet(){view=null;$('sheet').style.display='none'}
-function prev(name,size){
- const c=el('canvas','pv');c.width=c.height=size;
- const f=F[name];
- if(f){const s=Math.min(size/f.w,size/f.h),w=f.w*s,h=f.h*s;c.getContext('2d').drawImage(f.img,f.x,f.y,f.w,f.h,(size-w)/2,(size-h)/2,w,h)}
+function openSheet(v){view=v;$('bar').style.display='none';$('tb').style.display='none';drawSheet()}
+function closeSheet(){view=null;$('sheet').style.display='none';$('bar').style.display='flex';if(tool)$('tb').style.display='flex'}
+function prev(K,L,size){
+ const c=el('canvas','pv');c.width=c.height=size*2;c.style.width=c.style.height=size+'px';
+ const s=ART.get(K,L,0),sc=Math.min(c.width/s.bw,c.height/s.bh);
+ c.getContext('2d').drawImage(s.c,s.bx,s.by,s.bw,s.bh,(c.width-s.bw*sc)/2,(c.height-s.bh*sc)/2,s.bw*sc,s.bh*sc);
  return c;
 }
 function setTool(t){
@@ -436,7 +446,7 @@ function drawSheet(){
   const g=el('div','g2');
   for(const K of KIND.filter(k=>k&&k.cat===v.cat)){
    const d=el('div','card');
-   d.appendChild(prev(tierName(K,5)||tierName(K,1),72));
+   d.appendChild(prev(K,6,84));
    d.appendChild(el('b','',K.name));
    d.appendChild(el('div','sm','от '+costOf(K,1)+' 💰'));
    d.onclick=()=>openSheet({s:'detail',kid:K.id,level:1});
@@ -446,7 +456,7 @@ function drawSheet(){
  }else if(v.s==='detail'){
   const K=KIND[v.kid];
   head(K.name,()=>openSheet({s:'kinds',cat:K.cat}));
-  const r=el('div','row');r.appendChild(prev(tierName(K,v.level),96));
+  const r=el('div','row');r.appendChild(prev(K,v.level,110));
   const info=el('div','');info.appendChild(el('div','','Уровень '+v.level+' из '+MAXL));
   info.appendChild(el('div','sm',statText(K,v.level)));
   info.appendChild(el('div','','Цена: '+costOf(K,v.level)+' 💰'));
@@ -462,7 +472,7 @@ function drawSheet(){
   if(!K){closeSheet();return}
   const L=Lv[i],x=i%N,y=(i/N)|0;
   head(K.name+' · ур.'+L);
-  const r=el('div','row');r.appendChild(prev(tierName(K,L),96));
+  const r=el('div','row');r.appendChild(prev(K,L,110));
   const info=el('div','');info.appendChild(el('div','sm',statText(K,L)));
   if(K.type!=='park'&&!conn(x,y))info.appendChild(el('div','sm','⚠ Нет дороги рядом — здание не работает'));
   r.appendChild(info);sh.appendChild(r);
@@ -497,8 +507,8 @@ function buildBar(){
  add('🔨',()=>setTool(tool&&tool.demo?null:{demo:true}),tool&&tool.demo?'on':'');
  add('💳',()=>openSheet({s:'fin'}));
  add('🎯',home);
- add('+',()=>cam.z=Math.min(1.6,cam.z*1.2));
- add('−',()=>cam.z=Math.max(0.2,cam.z/1.2));
+ add('+',()=>zoomBy(1.6));
+ add('−',()=>zoomBy(1/1.6));
 }
 function topText(){
  $('top').innerHTML='<span>💰 '+Math.floor(S.money)+'</span><span>📦 '+Math.floor(S.goods)+'</span><span>🌾 '+Math.floor(S.food)+'</span><span>Цена '+S.price.toFixed(1)+
@@ -512,6 +522,7 @@ function loop(ts){
  if(ts-lastTick>TICK){lastTick=ts;tick()}
  if(ts-lastSave>5000){lastSave=ts;save()}
  if(ts-lastTop>300){lastTop=ts;topText()}
+ if(zt){const nz=cam.z+(zt.z-cam.z)*Math.min(1,dt*9);zoomAt(nz,zt.fx,zt.fy);if(Math.abs(zt.z-cam.z)<0.003)zt=null}
  updateCars(dt);render();
  requestAnimationFrame(loop);
 }
