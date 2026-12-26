@@ -1496,6 +1496,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 const CUR={user:null,profile:null,rev:0,status:'',conflict:false,lastPush:0};
 let FBM=null;
+ window.YW={CUR:CUR,push:function(f){return pushCloud(f)},out:async function(){try{save()}catch(e){}await pushCloud(true);try{await FBM.AU.signOut(FBM.auth)}catch(e){}localStorage.removeItem('yw_mode');location.reload()}};
 
 /* ---------- Заставка ---------- */
 const FONT={
