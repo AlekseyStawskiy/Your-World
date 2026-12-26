@@ -4319,4 +4319,113 @@ const fix=()=>{try{for(const ch of Array.from(sh.children))if(ch.style&&ch.style
 new MutationObserver(fix).observe(sh,{childList:true});
 fix();
 })();
+ /* ===== ЗВУК: действия города, казино и бедствия ===== */
+(function(){
+if(window.YWS)return;
+let ac=null,master=null,on=true;
+try{on=localStorage.getItem('ywSound')!=='0'}catch(e){}
+function ctx(){
+ if(!ac){
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
+  ac=new C();master=ac.createGain();master.gain.value=0.55;master.connect(ac.destination);
+ }
+ if(ac.state==='suspended'){try{ac.resume()}catch(e){}}
+ return ac;
+}
+function tone(f,t,d,type,vol,slide){
+ const o=ac.createOscillator(),g=ac.createGain();
+ o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+ if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);
+ g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.006);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+ o.connect(g);g.connect(master);o.start(t);o.stop(t+d+0.03);
+}
+function noise(t,d,vol,fc){
+ const n=Math.floor(ac.sampleRate*d),buf=ac.createBuffer(1,n,ac.sampleRate),a=buf.getChannelData(0);
+ for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);
+ const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+ s.buffer=buf;f.type='lowpass';f.frequency.value=fc;g.gain.value=vol;
+ s.connect(f);f.connect(g);g.connect(master);s.start(t);
+}
+const SO={
+ tap:t=>tone(900,t,0.04,'sine',0.04),
+ build:t=>{noise(t,0.06,0.28,1400);tone(190,t,0.13,'triangle',0.24,90);tone(520,t+0.08,0.1,'sine',0.1)},
+ road:t=>tone(320,t,0.035,'triangle',0.07),
+ upgrade:t=>{[523,659,784].forEach((f,i)=>tone(f,t+i*0.07,0.15,'triangle',0.15))},
+ demo:t=>{noise(t,0.28,0.3,500);tone(130,t,0.22,'sawtooth',0.1,50)},
+ err:t=>{tone(190,t,0.13,'square',0.08);tone(140,t+0.13,0.16,'square',0.08)},
+ alert:t=>{[880,660,880].forEach((f,i)=>tone(f,t+i*0.15,0.12,'square',0.08))},
+ chip:t=>{noise(t,0.03,0.18,4500);tone(1500,t,0.05,'sine',0.05)},
+ win:t=>{[659,784,988,1319].forEach((f,i)=>tone(f,t+i*0.06,0.2,'sine',0.13))},
+ bigwin:t=>{[523,659,784,1047,1319,1568].forEach((f,i)=>{tone(f,t+i*0.08,0.28,'triangle',0.15);tone(f*2,t+i*0.08,0.2,'sine',0.05)})},
+ lose:t=>tone(260,t,0.25,'sine',0.07,160)
+};
+const gap={tap:90,road:70,build:50,chip:40,alert:1500,err:300};
+const last={};
+function play(n){
+ if(!on||!SO[n])return;
+ const now=Date.now();if(now-(last[n]||0)<(gap[n]||0))return;last[n]=now;
+ try{const c=ctx();if(c)SO[n](c.currentTime+0.005)}catch(e){}
+}
+function toggle(){on=!on;try{localStorage.setItem('ywSound',on?'1':'0')}catch(e){}if(on)play('chip');return on}
+window.YWS={play,toggle,isOn:()=>on};
+const unlock=()=>{try{ctx()}catch(e){}};
+document.addEventListener('pointerdown',unlock,{once:true,capture:true});
+
+/* постройка, дорога, снос */
+{const _p=place;place=function(x,y,q){
+ const ok=x>=0&&y>=0&&x<N&&y<N,i=x+y*N,k0=ok?Kd[i]:0;
+ _p(x,y,q);
+ try{if(!ok)return;const k1=Kd[i];
+  if(!k0&&k1)play(KIND[k1]&&KIND[k1].type==='road'?'road':'build');
+  else if(k0&&!k1)play('demo');
+ }catch(e){}
+}}
+/* сообщения: ошибки и бедствия */
+{const _m=msg;msg=function(t,ms){
+ try{if(typeof t==='string'){
+  if(/Не хватает денег|Клетка занята|Здесь вода/.test(t))play('err');
+  else if(/пожар|горит|🔥|преступ|грабеж|ограбл|🚨|эпидем|болезн|🦠|заразил/i.test(t))play('alert');
+ }}catch(e){}
+ return _m(t,ms);
+}}
+/* кнопки: улучшение, снос, обычное нажатие */
+document.addEventListener('click',e=>{
+ try{
+  const b=e.target.closest&&e.target.closest('button');if(!b)return;
+  const t=b.textContent||'';
+  let cell=-1,l0=0,k0=0;
+  if(view&&view.s==='info'){cell=view.cell;l0=Lv[cell];k0=Kd[cell]}
+  if(/Улучшить/.test(t)&&cell>=0){setTimeout(()=>{if(Lv[cell]>l0)play('upgrade')},40);return}
+  if(/Снести/.test(t)&&cell>=0){setTimeout(()=>{if(k0&&!Kd[cell])play('demo')},40);return}
+  if(b.closest&&(b.closest('#cas')||b.closest('#ccx')))return;
+  play('tap');
+ }catch(err){}
+},true);
+/* казино: ставки и выигрыши */
+try{
+ const A=YWC.api;let sum=0,tm=0;
+ const _t=A.take;A.take=function(b,c){const r=_t.call(A,b,c);if(r){sum+=Math.floor(b);clearTimeout(tm);tm=setTimeout(()=>sum=0,60000);play('chip')}return r};
+ const _g=A.give;A.give=function(w){
+  const r=_g.call(A,w);
+  try{
+   const s=sum;sum=0;
+   if(w>=s*5&&w>=100000)play('bigwin');
+   else if(w>s)play('win');
+   else if(w>0)play('chip');
+  }catch(e){}
+  return r;
+ };
+}catch(e){}
+/* кнопка звука на панели */
+{const _bb=buildBar;buildBar=function(){
+ _bb();
+ try{
+  for(const x of Array.from($('bar').children))if(x.getAttribute&&x.getAttribute('data-snd'))x.remove();
+  const b=document.createElement('button');b.setAttribute('data-snd','1');b.textContent=on?'🔊':'🔇';
+  b.onclick=()=>{const v=toggle();b.textContent=v?'🔊':'🔇'};
+  $('bar').appendChild(b);
+ }catch(e){}
+}}
+try{buildBar()}catch(e){}
+})();
 </script></body></html>
