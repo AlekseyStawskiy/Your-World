@@ -4307,4 +4307,9 @@ window.YWCC={open,close,price,COINS};
 {const _bb=buildBar;buildBar=function(){_bb();try{for(const b of Array.from($('bar').children))if(b.textContent==='🪙')b.remove()}catch(e){}}}
 try{buildBar()}catch(e){}
 })(); 
+ /* исправление: вернуть скрытые элементы банка */
+(function(){
+const _ds=drawSheet;
+drawSheet=function(){_ds();try{for(const ch of Array.from($('sheet').children))if(ch.style.display==='none')ch.style.display=''}catch(e){}};
+})();
 </script></body></html>
