@@ -2503,7 +2503,7 @@ KIND.push({id:CAS_ID,cat:'ent',type:'casino',name:'Казино',base:5000,v:1,s
 try{P10[CAS_ID]=5e6}catch(e){}
 try{JOBS.casino=12;UPK.casino=8;DEM.casino=2}catch(e){}
 try{FBT.casino='shop'}catch(e){}
-const maxBetFor=L=>Math.round(500*Math.pow(Math.max(1,L),2.2));
+const maxBetFor=L=>Math.round(500*Math.pow(Math.max(1,Math.min(10,L)),3.301));
 
 {const _st=statText;statText=function(K,L){return K.type==='casino'?'Ставки до '+fmt(maxBetFor(L))+' · рабочих мест '+12*L+' · доход +'+30*L+'/ход':_st(K,L)}}
 {const _tk=tick;tick=function(){_tk();try{let inc=0;for(let i=0;i<N*N;i++)if(Kd[i]===CAS_ID&&conn(i%N,(i/N)|0))inc+=30*Lv[i];if(inc){S.money+=inc;if(stats&&stats.income!=null)stats.income+=inc}}catch(e){}}}
