@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Каталог зданий</title>
+<style>
+body{margin:0;background:#1d2b36;color:#fff;font:12px sans-serif;padding:8px}
+textarea{width:100%;height:160px;margin-top:6px}
+button{padding:10px;font-size:14px}
+.g{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.c{width:96px;background:#2f4558;border-radius:6px;text-align:center;padding:3px;font-size:10px;word-break:break-all}
+img{max-width:90px;max-height:90px}
+</style></head><body>
+<button id="cp">Копировать список</button> <span id="st">Загрузка...</span>
+<textarea id="ta"></textarea>
+<div class="g" id="g"></div>
+<script>
+(async()=>{
+ const st=document.getElementById('st'),ta=document.getElementById('ta'),g=document.getElementById('g');
+ try{
+  const r=await fetch('https://api.github.com/repos/AlekseyStawskiy/Your-World/contents');
+  const list=(await r.json()).filter(f=>/\.webp$/i.test(f.name));
+  st.textContent='Файлов: '+list.length;
+  const lines=[];
+  for(const f of list){
+   const img=new Image();img.src=f.name;
+   await img.decode().catch(()=>{});
+   const t=f.name+' '+img.naturalWidth+'x'+img.naturalHeight;
+   lines.push(t);
+   const d=document.createElement('div');d.className='c';
+   d.appendChild(img);d.appendChild(document.createElement('br'));d.append(t);
+   g.appendChild(d);
+   ta.value=lines.join('\n');
+  }
+  st.textContent='Готово: '+list.length;
+ }catch(e){st.textContent='Ошибка: '+e.message}
+})();
+document.getElementById('cp').onclick=()=>{const t=document.getElementById('ta');t.select();document.execCommand('copy')};
+</script></body></html>
