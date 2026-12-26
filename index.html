@@ -2503,8 +2503,7 @@ KIND.push({id:CAS_ID,cat:'ent',type:'casino',name:'Казино',base:5000,v:1,s
 try{P10[CAS_ID]=5e6}catch(e){}
 try{JOBS.casino=12;UPK.casino=8;DEM.casino=2}catch(e){}
 try{FBT.casino='shop'}catch(e){}
-const maxBetFor=L=>Math.round(500*Math.pow(Math.max(1,Math.min(10,L)),3.301));
-
+const maxBetFor=L=>1000000;
 {const _st=statText;statText=function(K,L){return K.type==='casino'?'Ставки до '+fmt(maxBetFor(L))+' · рабочих мест '+12*L+' · доход +'+30*L+'/ход':_st(K,L)}}
 {const _tk=tick;tick=function(){_tk();try{let inc=0;for(let i=0;i<N*N;i++)if(Kd[i]===CAS_ID&&conn(i%N,(i/N)|0))inc+=30*Lv[i];if(inc){S.money+=inc;if(stats&&stats.income!=null)stats.income+=inc}}catch(e){}}}
 
@@ -2837,5 +2836,38 @@ window.YWC={add(g){games.push(g);if(root.style.display!=='none')renderTabs()},op
   }
  });
 }
+})();
+ /* ===== КАЗИНО: без улучшений, ставки 500 – 1 000 000 ===== */
+(function(){
+const A=YWC.api,MIN=500,MAX=1000000,CID=YWC.id;
+KIND[CID].base=1000000;
+A.maxBet=()=>MAX;
+A.take=function(bet,capMul){
+ bet=Math.floor(bet);const cap=MAX*(capMul||1);
+ if(!(bet>=MIN)){A.toast('Минимальная ставка '+fmt(MIN));return false}
+ if(bet>cap){A.toast('Максимум: '+fmt(cap));return false}
+ if(bet>S.money){A.toast('Не хватает денег');return false}
+ S.money-=bet;const c=S.cas||(S.cas={bet:0,win:0,rounds:0,daily:0});c.bet+=bet;c.rounds++;A.refresh();return true;
+};
+A.betBar=function(init,cb){
+ let v=Math.max(MIN,Math.min(init||MIN,MAX));
+ const box=document.createElement('div');box.className='cbox';
+ const val=document.createElement('div');val.className='bval';
+ const row=document.createElement('div');row.className='chips';
+ const set=n=>{v=Math.max(MIN,Math.min(Math.floor(n),MAX,Math.max(MIN,Math.floor(S.money))));val.textContent=fmt(v);if(cb)cb(v)};
+ const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;return b};
+ row.appendChild(mk('½',()=>set(v/2)));row.appendChild(val);row.appendChild(mk('×2',()=>set(v*2)));
+ const r2=document.createElement('div');r2.className='chips';
+ for(const x of [500,1000,10000,100000])r2.appendChild(mk(fmt(x),()=>set(x)));
+ r2.appendChild(mk('Макс',()=>set(MAX)));
+ box.appendChild(row);box.appendChild(r2);set(v);
+ return {el:box,get:()=>v,set};
+};
+{const _st=statText;statText=function(K,L){return K.type==='casino'?'Ставки 500 – 1 000 000 · 12 рабочих мест · доход +200/ход':_st(K,L)}}
+{const _tk=tick;tick=function(){_tk();try{let d=0;for(let i=0;i<N*N;i++)if(Kd[i]===CID&&conn(i%N,(i/N)|0))d+=200-30*Lv[i];if(d)S.money+=d}catch(e){}}}
+{const _ds=drawSheet;drawSheet=function(){_ds();try{
+ if(!view||view.s!=='info'||Kd[view.cell]!==CID)return;
+ for(const b of $('sheet').querySelectorAll('button'))if(/Улучш/.test(b.textContent))b.remove();
+}catch(e){}}}
 })();
 </script></body></html>
