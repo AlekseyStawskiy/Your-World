@@ -3712,4 +3712,336 @@ document.head.appendChild(css);
  });
 }
 })();
+/* ===== КАЗИНО, ЧАСТЬ 6: видеопокер, баккара, крепс, сик-бо, три карты ===== */
+(function(){
+if(!window.YWC||window.YWC._p6)return;
+YWC._p6=1;
+const A=YWC.api,rnd=A.rnd;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const gold=(t,f)=>{const b=el('button','gold',t);b.style.fontSize='15px';b.onclick=f;return b};
+const result=(out,net,txt)=>{out.textContent=txt+' · '+(net>0?'+':'')+fmt(net)+' 💰';out.className=net<0?'win lose':'win'};
+const RKN={11:'J',12:'Q',13:'K',14:'A'},SU=['♠','♥','♦','♣'];
+const rk=r=>RKN[r]||String(r);
+function shoe(){const d=[];for(let s=0;s<4;s++)for(let r=2;r<=14;r++)d.push({r,s});for(let i=51;i>0;i--){const j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
+const cardEl=(c,hidden)=>{const d=el('div','pc'+(hidden?' back':(c.s===1||c.s===2?' rd':'')));if(!hidden)d.innerHTML='<span>'+rk(c.r)+'</span><span>'+SU[c.s]+'</span>';return d};
+const css=el('style');
+css.textContent=
+'.die{display:inline-flex;width:64px;height:64px;background:#fff;color:#111;border-radius:12px;font-size:36px;font-weight:900;align-items:center;justify-content:center;margin:4px;box-shadow:0 3px 8px rgba(0,0,0,.6)}'
++'.hold{outline:3px solid #7dffa1;transform:translateY(-8px)}'
++'.sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:6px 0}'
++'.sgrid button{padding:9px 2px;font-size:13px;font-weight:700;border-radius:8px;position:relative;background:#2c4a3a;border:1px solid rgba(255,255,255,.25)}'
++'.sgrid button .bc{position:absolute;right:2px;top:1px;background:#ffd166;color:#2a0712;border-radius:8px;padding:0 4px;font-size:10px;font-weight:900}';
+document.head.appendChild(css);
+
+/* ---------- ВИДЕОПОКЕР ---------- */
+{
+ const PT={rf:800,sf:50,k4:25,fh:9,fl:6,st:4,k3:3,p2:2,jb:1};
+ const NM={rf:'Роял-флеш',sf:'Стрит-флеш',k4:'Каре',fh:'Фулл-хаус',fl:'Флеш',st:'Стрит',k3:'Тройка',p2:'Две пары',jb:'Пара валетов+'};
+ function vpEval(h){
+  const r=h.map(c=>c.r).sort((a,b)=>a-b),fl=h.every(c=>c.s===h[0].s);
+  const cnt={};r.forEach(x=>cnt[x]=(cnt[x]||0)+1);
+  const cv=Object.values(cnt).sort((a,b)=>b-a);
+  const st=new Set(r).size===5&&(r[4]-r[0]===4||(r[4]===14&&r[0]===2&&r[3]===5));
+  if(fl&&st&&r[0]===10)return 'rf';
+  if(fl&&st)return 'sf';
+  if(cv[0]===4)return 'k4';
+  if(cv[0]===3&&cv[1]===2)return 'fh';
+  if(fl)return 'fl';
+  if(st)return 'st';
+  if(cv[0]===3)return 'k3';
+  if(cv[0]===2&&cv[1]===2)return 'p2';
+  if(cv[0]===2){const pr=+Object.keys(cnt).find(k=>cnt[k]===2);if(pr>=11)return 'jb'}
+  return null;
+ }
+ YWC._vp={vpEval,PT};
+ let live=null;
+ YWC.add({id:'vpoker',icon:'♠️',name:'Видеопокер',note:'Jacks or Better · около 99%',
+  stop(){if(live)live()},
+  render(st){
+   const w=el('div');w.style.textAlign='center';
+   const hand=el('div','hand');
+   const tab=el('div','tot');tab.style.fontSize='12px';
+   tab.textContent=Object.keys(PT).map(k=>NM[k]+' ×'+PT[k]).join(' · ');
+   const out=el('div','win');
+   const bb=A.betBar(500);
+   const btn=gold('РАЗДАТЬ',()=>act());
+   [tab,hand,out,bb.el,btn].forEach(x=>w.appendChild(x));
+   let g=null;
+   const paint=()=>{
+    hand.innerHTML='';
+    g.h.forEach((c,i)=>{const e=cardEl(c);if(g.hold[i])e.className+=' hold';e.style.cursor='pointer';e.style.animation='none';
+     e.onclick=()=>{if(g&&g.phase==='draw'){g.hold[i]=!g.hold[i];paint()}};hand.appendChild(e)});
+   };
+   function finish(){
+    const k=vpEval(g.h),win=k?g.bet*PT[k]:0;
+    if(win>0)A.give(win);
+    result(out,win-g.bet,k?NM[k]+' ×'+PT[k]:'Нет комбинации');
+    g=null;live=null;btn.textContent='РАЗДАТЬ';bb.el.style.display='';
+   }
+   function act(){
+    if(!g){
+     const bet=bb.get();if(!A.take(bet))return;
+     const d=shoe();g={bet,d,h:d.splice(0,5),hold:[false,false,false,false,false],phase:'draw'};
+     out.textContent='Отметьте карты, которые оставляете';out.className='win';out.style.fontSize='16px';
+     paint();btn.textContent='ЗАМЕНИТЬ';bb.el.style.display='none';
+     live=()=>{if(g){const k=vpEval(g.h),win=k?g.bet*PT[k]:0;if(win>0)A.give(win);g=null;live=null}};
+    }else if(g.phase==='draw'){
+     g.phase='done';
+     g.h=g.h.map((c,i)=>g.hold[i]?c:g.d.shift());
+     g.hold=[false,false,false,false,false];
+     out.style.fontSize='';paint();finish();
+    }
+   }
+   st.appendChild(w);
+  }
+ });
+}
+
+/* ---------- БАККАРА ---------- */
+{
+ const bv=r=>r>=10?0:r;
+ const draw=()=>1+Math.floor(rnd()*13);
+ const tot=h=>h.reduce((s,r)=>s+bv(r),0)%10;
+ function deal(){
+  const p=[draw(),draw()],b=[draw(),draw()];
+  const pt=tot(p),bt=tot(b);
+  if(pt<8&&bt<8){
+   let p3=null;
+   if(pt<=5){p3=draw();p.push(p3)}
+   let bd;
+   if(p3===null)bd=bt<=5;
+   else{const pv=bv(p3);bd=bt<=2?true:bt===3?pv!==8:bt===4?(pv>=2&&pv<=7):bt===5?(pv>=4&&pv<=7):bt===6?(pv===6||pv===7):false}
+   if(bd)b.push(draw());
+  }
+  return {p,b,pt:tot(p),bt:tot(b)};
+ }
+ function pay(side,bet,r){
+  const w=r.pt>r.bt?'p':r.bt>r.pt?'b':'t';
+  if(side==='t')return w==='t'?bet*9:0;
+  if(w==='t')return bet;
+  if(side===w)return side==='p'?bet*2:Math.floor(bet*1.95);
+  return 0;
+ }
+ YWC._bacc={deal,pay};
+ const SN={p:'Игрок',b:'Банкир',t:'Ничья'};
+ YWC.add({id:'bacc',icon:'🎴',name:'Баккара',note:'Игрок 1:1 · Банкир 0.95:1 · Ничья 8:1',
+  render(st){
+   const w=el('div');w.style.textAlign='center';
+   const pT=el('div','tot','Игрок'),pH=el('div','hand'),bT=el('div','tot','Банкир'),bH=el('div','hand'),out=el('div','win');
+   let side='p',busy=false;
+   const sr=el('div','chips');sr.style.justifyContent='center';
+   const sb={};
+   for(const k of ['p','b','t']){const b=el('button','',SN[k]);b.onclick=()=>{if(busy)return;side=k;upd()};sr.appendChild(b);sb[k]=b}
+   const upd=()=>{for(const k in sb)sb[k].style.background=k===side?'#b07d0c':''};upd();
+   const bb=A.betBar(500);
+   const go=gold('РАЗДАТЬ',async()=>{
+    if(busy)return;
+    const bet=bb.get();if(!A.take(bet))return;
+    busy=true;go.disabled=true;out.textContent='';out.className='win';pH.innerHTML='';bH.innerHTML='';
+    const r=deal(),show=(box,v)=>{const e=el('div','pc');e.innerHTML='<span>'+(v===0?'0':v===1?'A':v)+'</span>';box.appendChild(e)};
+    const seq=[['p',0],['b',0],['p',1],['b',1],['p',2],['b',2]];
+    for(const [who,i] of seq){const h=who==='p'?r.p:r.b;if(h[i]!==undefined){show(who==='p'?pH:bH,bv(h[i]));await A.sleep(380)}}
+    pT.textContent='Игрок: '+r.pt;bT.textContent='Банкир: '+r.bt;
+    const ret=pay(side,bet,r);if(ret>0)A.give(ret);
+    const win=r.pt>r.bt?'Победил игрок':r.bt>r.pt?'Победил банкир':'Ничья';
+    result(out,Math.floor(ret)-bet,win);
+    busy=false;go.disabled=false;
+   });
+   [pT,pH,bT,bH,out,sr,bb.el,go].forEach(x=>w.appendChild(x));
+   st.appendChild(w);
+  }
+ });
+}
+
+/* ---------- КРЕПС (Pass / Don't Pass) ---------- */
+{
+ const d6=()=>1+Math.floor(rnd()*6);
+ function step(side,point,s){
+  if(point===0){
+   if(side==='pass'){if(s===7||s===11)return {end:'win'};if(s===2||s===3||s===12)return {end:'lose'}}
+   else{if(s===2||s===3)return {end:'win'};if(s===7||s===11)return {end:'lose'};if(s===12)return {end:'push'}}
+   return {point:s};
+  }
+  if(side==='pass'){if(s===point)return {end:'win'};if(s===7)return {end:'lose'}}
+  else{if(s===7)return {end:'win'};if(s===point)return {end:'lose'}}
+  return {};
+ }
+ YWC._craps={step,d6};
+ let live=null;
+ YWC.add({id:'craps',icon:'🎲',name:'Крепс',note:'Pass / Don’t pass · казино ≈1.4%',
+  stop(){if(live)live()},
+  render(st){
+   const w=el('div');w.style.textAlign='center';
+   const dice=el('div','');const d1=el('div','die','?'),d2=el('div','die','?');dice.appendChild(d1);dice.appendChild(d2);
+   const info=el('div','tot');info.style.minHeight='40px';
+   const out=el('div','win');
+   let side='pass',g=null;
+   const sr=el('div','chips');sr.style.justifyContent='center';
+   const sb={pass:el('button','','Pass (за)'),dont:el('button','','Don’t pass (против)')};
+   for(const k in sb){sb[k].onclick=()=>{if(g)return;side=k;upd()};sr.appendChild(sb[k])}
+   const upd=()=>{for(const k in sb)sb[k].style.background=k===side?'#b07d0c':''};upd();
+   const bb=A.betBar(500);
+   const go=gold('БРОСИТЬ',async()=>{
+    if(g&&g.busy)return;
+    if(!g){const bet=bb.get();if(!A.take(bet))return;g={bet,side,point:0,busy:false};bb.el.style.display='none';sr.style.display='none';out.textContent='';out.className='win';
+     live=()=>{if(!g)return;let r={};for(let i=0;i<500;i++){r=step(g.side,g.point,d6()+d6());if(r.point)g.point=r.point;if(r.end)break}settle(r.end||'push',true)}}
+    g.busy=true;go.disabled=true;
+    for(let i=0;i<7;i++){d1.textContent=d6();d2.textContent=d6();await A.sleep(60)}
+    if(!g)return;
+    const a=d6(),b=d6(),s=a+b;d1.textContent=a;d2.textContent=b;
+    const r=step(g.side,g.point,s);
+    if(r.end){settle(r.end);return}
+    if(r.point){g.point=r.point;info.textContent='Сумма '+s+' · очко '+g.point+'. Бросайте до '+g.point+' или 7'}
+    else info.textContent='Сумма '+s+' · ждём '+g.point+' или 7';
+    g.busy=false;go.disabled=false;go.textContent='БРОСИТЬ ЕЩЁ';
+   });
+   function settle(end,silent){
+    const bet=g.bet;let ret=end==='win'?bet*2:end==='push'?bet:0;
+    if(ret>0)A.give(ret);
+    if(!silent)result(out,ret-bet,end==='win'?'Победа':end==='push'?'Ничья (12)':'Проигрыш');
+    g=null;live=null;go.disabled=false;go.textContent='БРОСИТЬ';bb.el.style.display='';sr.style.display='flex';info.textContent='';
+   }
+   info.textContent='Первый бросок: 7/11 — победа Pass, 2/3/12 — проигрыш. Иначе это «очко».';
+   [dice,info,out,sr,bb.el,go].forEach(x=>w.appendChild(x));
+   st.appendChild(w);
+  }
+ });
+}
+
+/* ---------- СИК-БО ---------- */
+{
+ const SP={4:60,17:60,5:30,16:30,6:17,15:17,7:12,14:12,8:8,13:8,9:6,10:6,11:6,12:6};
+ function payout(bets,d){
+  const s=d[0]+d[1]+d[2],tri=d[0]===d[1]&&d[1]===d[2];let ret=0;
+  for(const k in bets){
+   const a=bets[k];
+   if(k==='big'){if(!tri&&s>=11)ret+=a*2}
+   else if(k==='small'){if(!tri&&s<=10)ret+=a*2}
+   else if(k==='any3'){if(tri)ret+=a*31}
+   else if(k[0]==='n'){const c=d.filter(x=>x===+k.slice(1)).length;if(c)ret+=a*(1+c)}
+   else if(k[0]==='t'){if(s===+k.slice(1))ret+=a*(1+SP[s])}
+  }
+  return ret;
+ }
+ YWC._sicbo={payout};
+ let busy=false;
+ YWC.add({id:'sicbo',icon:'🎰',name:'Сик-бо',note:'3 кубика · Малое/Большое, числа, суммы',
+  render(st){
+   const w=el('div');w.style.textAlign='center';
+   const dice=el('div');const ds=[el('div','die','?'),el('div','die','?'),el('div','die','?')];ds.forEach(x=>dice.appendChild(x));
+   const out=el('div','win');
+   const bets={};const cellEls={};
+   const chip=A.betBar(500);
+   const tot=()=>Object.values(bets).reduce((s,x)=>s+x,0);
+   const tl=el('div','tot');
+   const mkGrid=(items)=>{
+    const g=el('div','sgrid');
+    for(const [k,l] of items){
+     const b=el('button','',l);
+     b.onclick=()=>{
+      if(busy)return;const v=chip.get();
+      if(tot()+v>A.maxBet()*3){A.toast('Лимит ставок за раунд');return}
+      if(tot()+v>S.money){A.toast('Не хватает денег');return}
+      bets[k]=(bets[k]||0)+v;upd();
+     };
+     g.appendChild(b);cellEls[k]=b;
+    }
+    return g;
+   };
+   const upd=()=>{
+    tl.textContent='Ставки: '+fmt(tot())+' 💰 (фишка '+fmt(chip.get())+')';
+    for(const k in cellEls){const b=cellEls[k],o=b.querySelector('.bc');if(o)o.remove();if(bets[k]){const s=el('span','bc',bets[k]>=1000?(bets[k]/1000)+'k':String(bets[k]));b.appendChild(s)}}
+   };
+   const g1=mkGrid([['small','Малое 4–10'],['big','Большое 11–17'],['any3','Тройка ×30'],['n1','1'],['n2','2'],['n3','3'],['n4','4'],['n5','5'],['n6','6']]);
+   const sums=[];for(let s=4;s<=17;s++)sums.push(['t'+s,s+' ×'+SP[s]]);
+   const g2=mkGrid(sums);
+   const row=el('div','chips');row.style.justifyContent='center';
+   const clr=el('button','','Очистить');clr.onclick=()=>{if(busy)return;for(const k in bets)delete bets[k];upd()};
+   const go=gold('БРОСИТЬ',async()=>{
+    if(busy)return;const t=tot();if(!t){A.toast('Сделайте ставку');return}
+    if(!A.take(t,3))return;
+    busy=true;go.disabled=true;out.textContent='';out.className='win';
+    const d=[1+Math.floor(rnd()*6),1+Math.floor(rnd()*6),1+Math.floor(rnd()*6)];
+    for(let i=0;i<8;i++){ds.forEach(x=>x.textContent=1+Math.floor(rnd()*6));await A.sleep(70)}
+    ds.forEach((x,i)=>x.textContent=d[i]);
+    const ret=payout(bets,d);if(ret>0)A.give(ret);
+    result(out,ret-t,'Сумма '+(d[0]+d[1]+d[2]));
+    for(const k in bets)delete bets[k];upd();busy=false;go.disabled=false;
+   });
+   row.appendChild(clr);row.appendChild(go);
+   [dice,out,tl,g1,g2,chip.el,row].forEach(x=>w.appendChild(x));
+   upd();st.appendChild(w);
+  }
+ });
+}
+
+/* ---------- ТРИ КАРТЫ (Three Card Poker) ---------- */
+{
+ function ev(h){
+  const r=h.map(c=>c.r).sort((a,b)=>b-a),fl=h[0].s===h[1].s&&h[1].s===h[2].s;
+  let st=r[0]-r[1]===1&&r[1]-r[2]===1,key=r.slice();
+  if(!st&&r[0]===14&&r[1]===3&&r[2]===2){st=true;key=[3,2,1]}
+  if(st&&fl)return [5,...key];
+  if(r[0]===r[1]&&r[1]===r[2])return [4,...r];
+  if(st)return [3,...key];
+  if(fl)return [2,...r];
+  if(r[0]===r[1])return [1,r[0],r[2],0];
+  if(r[1]===r[2])return [1,r[1],r[0],0];
+  return [0,...r];
+ }
+ const cmp=(a,b)=>{for(let i=0;i<4;i++)if(a[i]!==b[i])return a[i]>b[i]?1:-1;return 0};
+ const qual=e=>e[0]>=1||e[1]>=12;
+ const goodHand=e=>e[0]>=1||e[1]>12||(e[1]===12&&(e[2]>6||(e[2]===6&&e[3]>=4)));
+ const BON={3:1,4:4,5:5};
+ const HN=['Старшая карта','Пара','Флеш','Стрит','Тройка','Стрит-флеш'];
+ function settle(p,d,ante,play){
+  const pe=ev(p),de=ev(d);let ret=0,txt;
+  if(!play)return {ret:0,txt:'Сброс'};
+  if(!qual(de)){ret=ante*2+play;txt='Дилер не квалифицирован'}
+  else{const c=cmp(pe,de);if(c>0){ret=(ante+play)*2;txt='Победа'}else if(c===0){ret=ante+play;txt='Ничья'}else{ret=0;txt='Дилер выиграл'}}
+  if(BON[pe[0]])ret+=ante*BON[pe[0]];
+  return {ret,txt};
+ }
+ YWC._tcp={ev,cmp,qual,goodHand,settle};
+ let live=null;
+ YWC.add({id:'tcp',icon:'🂡',name:'Три карты',note:'Ante + Play · преимущество ≈3.4%',
+  stop(){if(live)live()},
+  render(st){
+   const w=el('div');w.style.textAlign='center';
+   const dT=el('div','tot','Дилер'),dH=el('div','hand'),pH=el('div','hand'),pT=el('div','tot','Вы'),out=el('div','win');
+   const bb=A.betBar(500);
+   const deal=gold('РАЗДАТЬ',()=>begin());
+   const row=el('div','chips');row.style.justifyContent='center';row.style.display='none';
+   const bp=gold('Играть (+ставка)',()=>decide(true)),bf=gold('Сбросить',()=>decide(false));
+   row.appendChild(bp);row.appendChild(bf);
+   const info=el('div','tot');info.style.fontSize='12px';info.textContent='Ante + Play: дилер квалифицирован с дамы и выше. Бонус к Ante: стрит ×1, тройка ×4, стрит-флеш ×5.';
+   [info,dT,dH,pH,pT,out,bb.el,deal,row].forEach(x=>w.appendChild(x));
+   let g=null;
+   async function begin(){
+    if(g)return;const ante=bb.get();if(!A.take(ante))return;
+    const d=shoe();g={ante,p:d.splice(0,3),d:d.splice(0,3),busy:true};
+    out.textContent='';out.className='win';dH.innerHTML='';pH.innerHTML='';dT.textContent='Дилер';
+    deal.style.display='none';bb.el.style.display='none';
+    live=()=>{g=null;live=null};
+    for(let i=0;i<3;i++){pH.appendChild(cardEl(g.p[i]));await A.sleep(250);dH.appendChild(cardEl(null,true));await A.sleep(250)}
+    if(!g)return;
+    pT.textContent='Вы: '+HN[ev(g.p)[0]];
+    g.busy=false;row.style.display='flex';bp.textContent='Играть (+'+fmt(g.ante)+')';
+   }
+   async function decide(play){
+    if(!g||g.busy)return;
+    g.busy=true;row.style.display='none';const my=g;
+    if(play){if(!A.take(my.ante)){g.busy=false;row.style.display='flex';return}}
+    dH.innerHTML='';my.d.forEach(c=>dH.appendChild(cardEl(c)));dT.textContent='Дилер: '+HN[ev(my.d)[0]];
+    await A.sleep(500);
+    const r=settle(my.p,my.d,my.ante,play?my.ante:0),paid=my.ante+(play?my.ante:0);
+    if(r.ret>0)A.give(r.ret);
+    result(out,Math.floor(r.ret)-paid,r.txt);
+    g=null;live=null;deal.style.display='';bb.el.style.display='';
+   }
+   st.appendChild(w);
+  }
+ });
+}
+})(); 
 </script></body></html>
