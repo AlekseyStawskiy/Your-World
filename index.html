@@ -4,18 +4,31 @@
 <title>Экономический магнат</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#4f8a4f;font-family:sans-serif;touch-action:none}
-canvas{display:block;width:100%;height:100%}
+html,body{margin:0;height:100%;overflow:hidden;background:#2d6a9f;font-family:sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas#c{display:block;width:100%;height:100%}
 #top{position:fixed;top:0;left:0;right:0;background:rgba(15,25,35,.88);color:#fff;font-size:13px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:2px 12px}
 #msg{position:fixed;top:64px;left:8px;right:8px;color:#fff;font-size:12px;text-shadow:0 0 3px #000;pointer-events:none}
-#bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,25,35,.92);display:flex;flex-wrap:wrap;gap:4px;padding:6px;justify-content:center}
-button{background:#2f5d8a;color:#fff;border:0;border-radius:6px;padding:8px 9px;font-size:13px}
+#bar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,25,35,.94);display:flex;gap:6px;padding:6px;justify-content:center}
+#tb{position:fixed;left:8px;right:8px;bottom:62px;background:#d98c1f;color:#fff;border-radius:10px;padding:8px 10px;font-size:13px;display:none;align-items:center;justify-content:space-between;gap:8px}
+button{background:#2f5d8a;color:#fff;border:0;border-radius:8px;padding:9px 10px;font-size:14px}
+button.big{background:#2e9b57;font-weight:bold;flex:1}
 button.on{background:#d98c1f}
+button.x{background:#a33}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:66vh;overflow:auto;background:#142231;color:#fff;border-radius:14px 14px 0 0;padding:10px;display:none;box-shadow:0 -4px 16px #0009}
+#sheet h3{margin:4px 0 8px;font-size:17px}
+.g2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.card{background:#24415c;border-radius:10px;padding:8px;text-align:center;font-size:13px}
+.card b{display:block;font-size:15px;margin:2px 0}
+.pv{width:72px;height:72px}
+.lv{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.lv button{min-width:36px;padding:8px 4px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.sm{font-size:13px;color:#cfe3f5;margin:3px 0}
 </style></head><body>
-<canvas id="c"></canvas><div id="top"></div><div id="msg"></div><div id="bar"></div>
+<canvas id="c"></canvas><div id="top"></div><div id="msg"></div><div id="tb"></div><div id="sheet"></div><div id="bar"></div>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){try{tg.ready();tg.expand();}catch(e){}}
-const N=16,SAVE='magnat_v1',TICK=3000;
+const N=96,SAVE='magnat_v2',TICK=3000,HS=30,MAXL=10;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,dpr=Math.min(window.devicePixelRatio||1,2);
 function resize(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr}
@@ -23,6 +36,7 @@ addEventListener('resize',resize);resize();
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let msgT=0;function msg(t,ms){$('msg').textContent=t;clearTimeout(msgT);if(ms)msgT=setTimeout(()=>$('msg').textContent='',ms)}
+function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
 
 const F={};
 async function loadSheets(){
@@ -79,107 +93,178 @@ function analyze(){
  for(const m in best)roadBy[m]=best[m].f;
 }
 
-const TY={ROAD:1,HOUSE:2,SHOP:3,FACT:4,PARK:5};
-const COST={1:20,2:200,3:300,4:500,5:100};
-const B='buildingTiles_';
-const SPR={
- 2:[14,21,22,29,30,36,37].map(i=>B+String(i).padStart(3,'0')),
- 3:[1,2,3,4,9,10,12,26,28,34].map(i=>B+String(i).padStart(3,'0')),
- 4:[11,27,35,33,25].map(i=>B+String(i).padStart(3,'0')),
- 5:['cityTiles_067']
-};
-let S=null;
+/* ===== Рельеф ===== */
+const E=new Uint8Array(N*N),WT=new Uint8Array(N*N);
+function hash(x,y,s){let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263)^Math.imul(s|0,1274126177);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967296}
+function vnoise(x,y,s){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;
+ const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+ const a=hash(xi,yi,s),b=hash(xi+1,yi,s),c=hash(xi,yi+1,s),d=hash(xi+1,yi+1,s);
+ return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+function genTerrain(seed){
+ const C=N/2;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const i=x+y*N,d=Math.max(Math.abs(x-C),Math.abs(y-C))/C;
+  let v=vnoise(x/22,y/22,seed)*0.55+vnoise(x/9,y/9,seed+7)*0.3+vnoise(x/4,y/4,seed+13)*0.15;
+  v=v*1.1-Math.pow(d,3)*0.55;
+  if(v<0.3){WT[i]=1;E[i]=0}else{WT[i]=0;E[i]=Math.min(6,Math.floor((v-0.3)/0.1))}
+  const dd=Math.max(Math.abs(x-C),Math.abs(y-C));
+  if(dd<=9){WT[i]=0;E[i]=1}
+  else if(dd<=15){const t=(dd-9)/6;if(WT[i]){WT[i]=0;E[i]=1}else E[i]=Math.max(0,Math.round(1+(E[i]-1)*t))}
+ }
+}
+const zAt=(x,y)=>(x<0||y<0||x>=N||y>=N)?-1.5*HS:(WT[x+y*N]?-0.5:E[x+y*N])*HS;
+const nearWater=(x,y)=>{for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const a=x+dx,b=y+dy;if(a>=0&&b>=0&&a<N&&b<N&&WT[a+b*N])return true}return false};
+const TOP=['#d9c98c','#6cae56','#5fa24d','#54933f','#7f8d6a','#9a9a8e','#e9edf2'];
+const SIDE=['#a98a58','#7b5b3a','#6e5236','#625a3a','#6e6e66','#85857c','#b8c0cc'];
+
+function drawTerrain(x,y){
+ const i=x+y*N,sx=(x-y)*66,sy=(x+y)*33,w=WT[i],e=E[i];
+ const z=zAt(x,y),ty=sy-z;
+ const zr=zAt(x+1,y),zl=zAt(x,y+1);
+ const side=w?'#2a6b9c':SIDE[e];
+ if(zr<z){ctx.fillStyle=side;ctx.beginPath();ctx.moveTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx,sy+66-zr);ctx.lineTo(sx+66,sy+33-zr);ctx.closePath();ctx.fill()}
+ if(zl<z){ctx.fillStyle=side;ctx.globalAlpha=0.85;ctx.beginPath();ctx.moveTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.lineTo(sx-66,sy+33-zl);ctx.lineTo(sx,sy+66-zl);ctx.closePath();ctx.fill();ctx.globalAlpha=1}
+ const col=w?(((x+y)&1)?'#3f86bd':'#3b7fb7'):(e===0&&nearWater(x,y)?TOP[0]:TOP[e===0?1:e]);
+ ctx.fillStyle=col;ctx.strokeStyle=col;ctx.lineWidth=1;
+ ctx.beginPath();ctx.moveTo(sx,ty);ctx.lineTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.closePath();ctx.fill();ctx.stroke();
+ if(!w&&((x*7+y*13)%3===0)){ctx.fillStyle='rgba(0,0,0,0.04)';ctx.fill()}
+}
+
+/* ===== Каталог построек ===== */
+const PAD=i=>String(i).padStart(3,'0');
+const bl=a=>a.map(i=>'buildingTiles_'+PAD(i));
+const cl=a=>a.map(i=>'cityTiles_'+PAD(i));
+const CATS=[
+ {id:'road',name:'Дороги',icon:'🛣️'},
+ {id:'res',name:'Жилые дома',icon:'🏠'},
+ {id:'com',name:'Торговля',icon:'🛒'},
+ {id:'ind',name:'Промышленность',icon:'🏭'},
+ {id:'farm',name:'Ферма',icon:'🌾'},
+ {id:'park',name:'Парки',icon:'🌳'}];
+const KIND=[null,
+ {id:1,cat:'road',type:'road',name:'Дорога',base:20,v:0,tiers:[]},
+ {id:2,cat:'res',type:'house',name:'Кирпичный дом',base:200,v:6,tiers:bl([32,14,21,36,30])},
+ {id:3,cat:'res',type:'house',name:'Светлый дом',base:260,v:8,tiers:bl([38,37,22,29,36])},
+ {id:4,cat:'com',type:'shop',name:'Лавка',base:300,v:5,tiers:bl([23,3,4,28,26])},
+ {id:5,cat:'com',type:'shop',name:'Бутик',base:380,v:7,tiers:bl([1,2,9,10,34])},
+ {id:6,cat:'com',type:'shop',name:'Супермаркет',base:520,v:10,tiers:bl([24,31,7,8,0])},
+ {id:7,cat:'ind',type:'fact',name:'Завод',base:500,v:4,tiers:bl([35,11,27,25,33])},
+ {id:8,cat:'ind',type:'store',name:'Склад',base:350,v:150,tiers:bl([105,112,11,27,35])},
+ {id:9,cat:'farm',type:'farm',name:'Поле',base:250,v:3,tiers:cl([59,61,68,69,62])},
+ {id:10,cat:'farm',type:'farm',name:'Фруктовый сад',base:400,v:5,tiers:cl([67,61,68,69,62])},
+ {id:11,cat:'park',type:'park',name:'Парк',base:100,v:1,tiers:cl([67])}
+];
+const costOf=(K,L)=>Math.round(K.base*Math.pow(L,1.6));
+const tierName=(K,L)=>K.tiers.length?K.tiers[Math.min(K.tiers.length-1,Math.floor((L-1)*K.tiers.length/MAXL))]:null;
+const JOBS={shop:4,fact:6,farm:3,store:2};
+const UPK={house:1,shop:2,fact:6,farm:2,store:1,park:0.5};
+function statText(K,L){
+ const t=K.type;
+ if(t==='road')return 'Соединяет здания, по дорогам ездят машины';
+ if(t==='house')return 'Жителей: '+K.v*L+' · обслуживание '+UPK.house*L+'/ход';
+ if(t==='shop')return 'Продажа: до '+K.v*L+' товаров/ход · рабочих мест '+JOBS.shop*L;
+ if(t==='fact')return 'Производит '+K.v*L+' товаров/ход · рабочих мест '+JOBS.fact*L;
+ if(t==='farm')return 'Производит '+K.v*L+' еды/ход · рабочих мест '+JOBS.farm*L;
+ if(t==='store')return 'Вместимость склада +'+K.v*L+' · рабочих мест '+JOBS.store*L;
+ return 'Настроение жителей +'+Math.round(5*L)+'%';
+}
+
+/* ===== Состояние ===== */
+let S=null,Kd=new Uint8Array(N*N),Lv=new Uint8Array(N*N);
+function put(x,y,k,l){Kd[x+y*N]=k;Lv[x+y*N]=l}
 function fresh(){
- const s={money:5000,goods:20,loan:0,tax:10,day:0,price:12,last:Date.now(),
-  t:new Array(N*N).fill(0),v:new Array(N*N).fill(0)};
- const put=(x,y,t)=>{s.t[x+y*N]=t;s.v[x+y*N]=Math.floor(Math.random()*9)};
- for(let x=4;x<=11;x++)put(x,8,1);
- for(let y=5;y<=11;y++)put(8,y,1);
- put(7,7,2);put(9,7,2);put(7,9,3);put(9,9,4);put(6,7,5);
- return s;
+ const seed=1+Math.floor(Math.random()*9999);
+ S={seed,money:8000,goods:20,food:20,loan:0,tax:10,day:0,price:12,last:Date.now()};
+ genTerrain(seed);Kd=new Uint8Array(N*N);Lv=new Uint8Array(N*N);
+ const C=N/2;
+ for(let x=C-6;x<=C+6;x++)put(x,C,1,1);
+ for(let y=C-6;y<=C+6;y++)put(C,y,1,1);
+ put(C-1,C-1,2,1);put(C+1,C-1,3,1);put(C-1,C+1,4,1);put(C+1,C+1,7,1);put(C-2,C-1,11,1);put(C-1,C-3,9,1);
+ return S;
 }
 function load(){
  try{const s=JSON.parse(localStorage.getItem(SAVE));
-  if(s&&s.t&&s.t.length===N*N)return s;}catch(e){}
+  if(s&&s.K&&s.K.length===N*N){S=s;genTerrain(s.seed);Kd=Uint8Array.from(s.K);Lv=Uint8Array.from(s.L);delete S.K;delete S.L;return S}}catch(e){}
  return null;
 }
-function save(){S.last=Date.now();try{localStorage.setItem(SAVE,JSON.stringify(S))}catch(e){}}
-const isRoad=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&S.t[x+y*N]===1;
+function save(){
+ S.last=Date.now();
+ try{localStorage.setItem(SAVE,JSON.stringify(Object.assign({},S,{K:Array.from(Kd),L:Array.from(Lv)})))}catch(e){}
+}
+const isRoad=(x,y)=>x>=0&&y>=0&&x<N&&y<N&&Kd[x+y*N]===1;
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 const conn=(x,y)=>DIRS.some(([dx,dy])=>isRoad(x+dx,y+dy));
 
-let stats={pop:0,jobs:0};
+let stats={pop:0,jobs:0,income:0};
 function tick(){
- let pop=0,jobs=0,fac=0,shops=0,parks=0,upkeep=0;
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-  const t=S.t[x+y*N];if(!t)continue;
-  if(t===1){upkeep+=0.2;continue}
-  if(t===5){parks++;upkeep+=0.5;continue}
+ let pop=0,jobs=0,fac=0,shopCap=0,food=0,cap=300,park=0,upkeep=0;
+ for(let i=0;i<N*N;i++){
+  const k=Kd[i];if(!k)continue;
+  const K=KIND[k],L=Lv[i],t=K.type;
+  if(t==='road'){upkeep+=0.2;continue}
+  if(t==='park'){park+=L;upkeep+=0.5*L;continue}
+  const x=i%N,y=(i/N)|0;
   if(!conn(x,y))continue;
-  if(t===2){pop+=6;upkeep+=1}
-  if(t===3){shops++;jobs+=4;upkeep+=2}
-  if(t===4){fac++;jobs+=6;upkeep+=6}
+  upkeep+=(UPK[t]||1)*L;
+  if(t==='house')pop+=K.v*L;
+  else{jobs+=(JOBS[t]||0)*L;
+   if(t==='shop')shopCap+=K.v*L;
+   else if(t==='fact')fac+=K.v*L;
+   else if(t==='farm')food+=K.v*L;
+   else if(t==='store')cap+=K.v*L;}
  }
- const mood=clamp(0.85+parks*0.05-Math.max(0,S.tax-20)*0.03,0.3,1.3);
+ let mood=clamp(0.85+park*0.05-Math.max(0,S.tax-20)*0.03,0.3,1.3);
+ S.food+=food-pop*0.15;
+ if(S.food<0){S.food=0;mood*=0.6}
+ let foodEx=0;if(S.food>200){foodEx=S.food-200;S.food=200}
  pop=Math.round(pop*mood);
  const employed=Math.min(pop,jobs);
  const taxes=employed*S.tax/5;
- S.goods+=fac*4;
- const sold=Math.min(S.goods,shops*5,Math.floor(pop*0.6)+1);
+ S.goods=Math.min(cap,S.goods+fac);
+ const sold=Math.min(S.goods,shopCap,Math.floor(pop*0.6)+1);
  S.goods-=sold;
+ const ex=Math.max(0,Math.min(S.goods-cap/2,fac));
+ S.goods-=ex;
  const target=clamp(16-(S.goods-30)/10,5,24);
  S.price=clamp(S.price+(target-S.price)*0.2+(Math.random()-0.5)*1.2,4,26);
- const income=taxes+sold*S.price;
+ const income=taxes+sold*S.price+ex*S.price*0.4+foodEx*2;
  const interest=S.loan*0.003;
  S.money+=income-upkeep-interest;
  S.day++;
  stats={pop,jobs,income:Math.round(income-upkeep-interest)};
 }
 
-let tool=0,cam={x:0,y:30,z:0.55};
-const TOOLS=[[1,'Дорога'],[2,'Дом'],[3,'Магазин'],[4,'Завод'],[5,'Парк'],[-1,'Снос']];
-function buildBar(){
- const bar=$('bar');bar.innerHTML='';
- for(const [id,name] of TOOLS){
-  const b=document.createElement('button');
-  b.textContent=name+(id>0?' '+COST[id]:'');
-  b.className=tool===id?'on':'';
-  b.onclick=()=>{tool=tool===id?0:id;buildBar()};
-  bar.appendChild(b);
- }
- const A=[['Кредит +1000',()=>{if(S.loan<5000){S.loan+=1000;S.money+=1000}}],
-  ['Погасить',()=>{const p=Math.min(S.loan,S.money,1000);if(p>0){S.loan-=p;S.money-=p}}],
-  ['Налог −',()=>S.tax=Math.max(0,S.tax-2)],['Налог +',()=>S.tax=Math.min(40,S.tax+2)],
-  ['+',()=>cam.z=Math.min(1.6,cam.z*1.2)],['−',()=>cam.z=Math.max(0.25,cam.z/1.2)]];
- for(const [n,fn] of A){const b=document.createElement('button');b.textContent=n;b.onclick=fn;bar.appendChild(b)}
-}
-function topText(){
- $('top').innerHTML='<span>💰 '+Math.floor(S.money)+'</span><span>📦 '+S.goods+'</span><span>Цена '+S.price.toFixed(1)+
- '</span><span>👥 '+stats.pop+'/'+stats.jobs+'</span><span>Кредит '+Math.round(S.loan)+'</span><span>Налог '+S.tax+'%</span><span>День '+S.day+
- '</span><span>Δ '+(stats.income||0)+'/ход</span>';
-}
-
-function drawF(f,sx,sy){
- const bottom=sy+33+f.w/4+35;
+/* ===== Камера и рисование ===== */
+let cam={x:0,y:0,z:0.55};
+function home(){const C=N/2;cam.x=0;cam.y=-((C+C)*33+33-zAt(C,C))*cam.z}
+function drawF(f,sx,sy,z){
+ const bottom=sy+33+f.w/4+35-z;
  ctx.drawImage(f.img,f.x,f.y,f.w,f.h,Math.round(sx-f.w/2),Math.round(bottom-f.h),f.w,f.h);
 }
-function procRoad(sx,sy,m){
- const cx=sx,cy=sy+33;
+function procRoad(sx,sy,m,z){
+ const cx=sx,cy=sy+33-z;
  const P=[[33,-16.5],[33,16.5],[-33,16.5],[-33,-16.5]];
  ctx.strokeStyle='#555';ctx.lineWidth=22;ctx.lineCap='round';
  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,cy);ctx.stroke();
  for(let i=0;i<4;i++)if(m&(1<<i)){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+P[i][0],cy+P[i][1]);ctx.stroke();}
 }
 function drawCell(x,y){
- const sx=(x-y)*66,sy=(x+y)*33,i=x+y*N,t=S.t[i];
- if(F.cityTiles_066)drawF(F.cityTiles_066,sx,sy);
- if(t===1){
+ drawTerrain(x,y);
+ const i=x+y*N,k=Kd[i];if(!k||WT[i])return;
+ const K=KIND[k],L=Lv[i],sx=(x-y)*66,sy=(x+y)*33,z=zAt(x,y);
+ if(K.type==='road'){
   const m=(isRoad(x,y-1)?1:0)|(isRoad(x+1,y)?2:0)|(isRoad(x,y+1)?4:0)|(isRoad(x-1,y)?8:0);
-  if(roadBy[m])drawF(roadBy[m],sx,sy);else procRoad(sx,sy,m);
- }else if(t>1){
-  const list=SPR[t],f=F[list[S.v[i]%list.length]];
-  if(f)drawF(f,sx,sy);
-  if(t!==5&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',sx,sy-4)}
+  if(roadBy[m])drawF(roadBy[m],sx,sy,z);else procRoad(sx,sy,m,z);
+  return;
+ }
+ const f=F[tierName(K,L)];
+ if(f)drawF(f,sx,sy,z);
+ const top=sy+33-z-60;
+ if(K.type!=='park'&&!conn(x,y)){ctx.fillStyle='#e33';ctx.font='bold 28px sans-serif';ctx.textAlign='center';ctx.fillText('!',sx,top-4)}
+ if(cam.z>0.3){
+  ctx.fillStyle=L>=MAXL?'#e6b800':'rgba(10,20,30,0.8)';
+  ctx.beginPath();ctx.arc(sx+34,top+14,11,0,6.283);ctx.fill();
+  ctx.fillStyle=L>=MAXL?'#222':'#fff';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(L,sx+34,top+18);
  }
 }
 
@@ -187,18 +272,19 @@ const CT=['taxi','police','garbage','ambulance'];
 let cars=[];
 const nbRoads=(x,y)=>DIRS.filter(([dx,dy])=>isRoad(x+dx,y+dy)).map(([dx,dy])=>[x+dx,y+dy]);
 function spawnCar(){
- const cells=[];
- for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(isRoad(x,y)&&nbRoads(x,y).length)cells.push([x,y]);
- if(!cells.length)return;
- const [x,y]=cells[Math.floor(Math.random()*cells.length)];
+ let x,y,tries=0;
+ do{x=Math.floor(Math.random()*N);y=Math.floor(Math.random()*N);tries++}while(!(isRoad(x,y)&&nbRoads(x,y).length)&&tries<400);
+ if(tries>=400)return;
  const nb=nbRoads(x,y),[tx,ty]=nb[Math.floor(Math.random()*nb.length)];
- cars.push({type:CT[Math.floor(Math.random()*CT.length)],x,y,tx,ty,px:-1,py:-1,p:0,sp:0.9+Math.random()*0.6});
+ cars.push({type:CT[Math.floor(Math.random()*CT.length)],x,y,tx,ty,p:0,sp:0.9+Math.random()*0.6});
 }
+let roadCount=0,roadTimer=0;
 function updateCars(dt){
- let roads=0;for(const t of S.t)if(t===1)roads++;
- const want=Math.min(14,Math.floor(roads/3));
+ roadTimer-=dt;
+ if(roadTimer<=0){roadTimer=1;roadCount=0;for(let i=0;i<N*N;i++)if(Kd[i]===1)roadCount++}
+ const want=Math.min(40,Math.floor(roadCount/4));
  cars=cars.filter(c=>isRoad(c.x,c.y)&&isRoad(c.tx,c.ty));
- while(cars.length<want)spawnCar();
+ if(cars.length<want)spawnCar();
  if(cars.length>want)cars.length=want;
  for(const c of cars){
   c.p+=dt*c.sp;
@@ -215,48 +301,209 @@ function dirName(dx,dy){return dx===1?'SE':dx===-1?'NW':dy===1?'SW':'NE'}
 function drawCar(c){
  const fx=c.x+(c.tx-c.x)*c.p,fy=c.y+(c.ty-c.y)*c.p;
  const f=F[c.type+'_'+dirName(c.tx-c.x,c.ty-c.y)];if(!f)return;
- const sx=(fx-fy)*66,cy=(fx+fy)*33+33,s=1.4;
+ const z=zAt(c.x,c.y)+(zAt(c.tx,c.ty)-zAt(c.x,c.y))*c.p;
+ const sx=(fx-fy)*66,cy=(fx+fy)*33+33-z,s=1.4;
  ctx.drawImage(f.img,f.x,f.y,f.w,f.h,sx-f.w*s/2,cy+6-f.h*s,f.w*s,f.h*s);
 }
-
+function visRange(){
+ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ for(const [px,py] of [[0,0],[W,0],[0,H],[W,H]]){
+  const wx=(px-W/2-cam.x)/cam.z,wy=(py-H/2-cam.y)/cam.z-33;
+  const gx=(wy/33+wx/66)/2,gy=(wy/33-wx/66)/2;
+  x0=Math.min(x0,gx);x1=Math.max(x1,gx);y0=Math.min(y0,gy);y1=Math.max(y1,gy);
+ }
+ return [Math.max(0,Math.floor(x0)-2),Math.min(N-1,Math.ceil(x1)+6),Math.max(0,Math.floor(y0)-2),Math.min(N-1,Math.ceil(y1)+6)];
+}
 function render(){
  ctx.setTransform(dpr,0,0,dpr,0,0);
- ctx.fillStyle='#4f8a4f';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#2d6a9f';ctx.fillRect(0,0,W,H);
  ctx.translate(W/2+cam.x,H/2+cam.y);ctx.scale(cam.z,cam.z);
- const items=[];
- for(let y=0;y<N;y++)for(let x=0;x<N;x++)items.push({d:x+y,x,y});
- for(const c of cars)items.push({d:c.x+c.y+(c.tx-c.x+c.ty-c.y)*c.p+0.5,c});
- items.sort((a,b)=>a.d-b.d);
- for(const it of items){if(it.c)drawCar(it.c);else drawCell(it.x,it.y)}
+ const [x0,x1,y0,y1]=visRange();
+ const bk=new Map();
+ for(const c of cars){const d=Math.floor(c.x+c.y+(c.tx-c.x+c.ty-c.y)*c.p+0.5);if(!bk.has(d))bk.set(d,[]);bk.get(d).push(c)}
+ for(let s=x0+y0;s<=x1+y1;s++){
+  for(let x=Math.max(x0,s-y1);x<=Math.min(x1,s-y0);x++)drawCell(x,s-x);
+  const l=bk.get(s);if(l)for(const c of l)drawCar(c);
+ }
+ if(hover&&tool){
+  const [hx,hy]=hover;if(hx>=0&&hy>=0&&hx<N&&hy<N){
+   const sx=(hx-hy)*66,ty=(hx+hy)*33-zAt(hx,hy);
+   ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(sx,ty);ctx.lineTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.closePath();ctx.stroke();
+  }
+ }
 }
 
-const ptrs=new Map();let moved=0,pinch=0;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;pinch=0});
+/* ===== Ввод ===== */
+let tool=null,hover=null;
+function pickCell(px,py){
+ const wx=(px-W/2-cam.x)/cam.z,wy0=(py-H/2-cam.y)/cam.z-33;
+ let z=0,gx=0,gy=0;
+ for(let k=0;k<4;k++){const wy=wy0+z;gx=Math.round((wy/33+wx/66)/2);gy=Math.round((wy/33-wx/66)/2);z=zAt(gx,gy)}
+ return [gx,gy];
+}
+const ptrs=new Map();let moved=0,pinch=0,lastMid=null,lastPaint=-1;
+const isRoadTool=()=>tool&&tool.kid===1;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;pinch=0;lastMid=null;lastPaint=-1;hover=pickCell(e.clientX,e.clientY)});
 cv.addEventListener('pointermove',e=>{
  const p=ptrs.get(e.pointerId);if(!p)return;
- if(ptrs.size===1){cam.x+=e.clientX-p.x;cam.y+=e.clientY-p.y;moved+=Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)}
+ const dx=e.clientX-p.x,dy=e.clientY-p.y;
  p.x=e.clientX;p.y=e.clientY;
- if(ptrs.size===2){
-  const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
-  if(pinch)cam.z=clamp(cam.z*d/pinch,0.25,1.6);
-  pinch=d;moved=99;
+ if(ptrs.size===1){
+  moved+=Math.abs(dx)+Math.abs(dy);
+  if(isRoadTool()){
+   const [gx,gy]=pickCell(e.clientX,e.clientY);hover=[gx,gy];
+   if(gx>=0&&gy>=0&&gx<N&&gy<N&&gx+gy*N!==lastPaint){lastPaint=gx+gy*N;place(gx,gy,true)}
+  }else{cam.x+=dx;cam.y+=dy;if(tool)hover=pickCell(e.clientX,e.clientY)}
+ }else if(ptrs.size===2){
+  const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+  if(pinch)cam.z=clamp(cam.z*d/pinch,0.2,1.6);
+  if(lastMid){cam.x+=mx-lastMid[0];cam.y+=my-lastMid[1]}
+  pinch=d;lastMid=[mx,my];moved=99;
  }
 });
 cv.addEventListener('pointerup',e=>{
  const wasOne=ptrs.size===1;ptrs.delete(e.pointerId);
- if(wasOne&&moved<8)tap(e.clientX,e.clientY);
+ if(wasOne&&moved<8){const [gx,gy]=pickCell(e.clientX,e.clientY);tap(gx,gy)}
+ if(ptrs.size<2){pinch=0;lastMid=null}
 });
 cv.addEventListener('pointercancel',e=>ptrs.delete(e.pointerId));
-function tap(px,py){
- if(!tool)return;
- const wx=(px-W/2-cam.x)/cam.z,wy=(py-H/2-cam.y)/cam.z-33;
- const gx=Math.round((wy/33+wx/66)/2),gy=Math.round((wy/33-wx/66)/2);
- if(gx<0||gy<0||gx>=N||gy>=N)return;
- const i=gx+gy*N;
- if(tool===-1){if(S.t[i]){S.money+=COST[S.t[i]]*0.5;S.t[i]=0}return}
- if(S.t[i])return msg('Клетка занята',1500);
- if(S.money<COST[tool])return msg('Не хватает денег',1500);
- S.money-=COST[tool];S.t[i]=tool;S.v[i]=Math.floor(Math.random()*9);
+
+function place(x,y,quiet){
+ if(x<0||y<0||x>=N||y>=N||!tool)return;
+ const i=x+y*N;
+ if(tool.demo){
+  if(Kd[i]){S.money+=Math.round(costOf(KIND[Kd[i]],Lv[i])*0.5);Kd[i]=0;Lv[i]=0}
+  return;
+ }
+ const K=KIND[tool.kid],c=costOf(K,tool.level);
+ if(WT[i])return quiet||msg('Здесь вода',1200);
+ if(Kd[i])return quiet||msg('Клетка занята',1200);
+ if(S.money<c)return msg('Не хватает денег',1500);
+ S.money-=c;Kd[i]=K.id;Lv[i]=tool.level;
+}
+function tap(x,y){
+ if(x<0||y<0||x>=N||y>=N)return;
+ if(tool){place(x,y,false);return}
+ const i=x+y*N,k=Kd[i];
+ if(k&&KIND[k].type!=='road')openSheet({s:'info',cell:i});
+}
+
+/* ===== Интерфейс ===== */
+let view=null;
+function openSheet(v){view=v;drawSheet()}
+function closeSheet(){view=null;$('sheet').style.display='none'}
+function prev(name,size){
+ const c=el('canvas','pv');c.width=c.height=size;
+ const f=F[name];
+ if(f){const s=Math.min(size/f.w,size/f.h),w=f.w*s,h=f.h*s;c.getContext('2d').drawImage(f.img,f.x,f.y,f.w,f.h,(size-w)/2,(size-h)/2,w,h)}
+ return c;
+}
+function setTool(t){
+ tool=t;const tb=$('tb');
+ if(!t){tb.style.display='none';return buildBar()}
+ tb.style.display='flex';tb.innerHTML='';
+ const K=t.demo?null:KIND[t.kid];
+ tb.appendChild(el('span','',t.demo?'Снос: касайтесь построек':'Строим: '+K.name+(K.type==='road'?' (ведите пальцем)':' ур.'+t.level+' · '+costOf(K,t.level)+' 💰')));
+ const b=el('button','x','Отмена');b.onclick=()=>setTool(null);tb.appendChild(b);
+ buildBar();
+}
+function drawSheet(){
+ const sh=$('sheet');sh.innerHTML='';sh.style.display='block';
+ const v=view;
+ const head=(title,back)=>{
+  const r=el('div','row');
+  if(back){const b=el('button','','‹ Назад');b.onclick=back;r.appendChild(b)}
+  const h=el('h3','',title);h.style.flex='1';r.appendChild(h);
+  const x=el('button','x','✕');x.onclick=closeSheet;r.appendChild(x);sh.appendChild(r);
+ };
+ if(v.s==='cats'){
+  head('Строить');
+  const g=el('div','g2');
+  for(const c of CATS){
+   const d=el('div','card');const ic=el('div','',c.icon);ic.style.fontSize='30px';d.appendChild(ic);
+   d.appendChild(el('b','',c.name));
+   d.onclick=()=>{
+    const ks=KIND.filter(k=>k&&k.cat===c.id);
+    if(ks.length===1&&ks[0].type==='road'){closeSheet();setTool({kid:1,level:1})}
+    else openSheet({s:'kinds',cat:c.id});
+   };
+   g.appendChild(d);
+  }
+  sh.appendChild(g);
+ }else if(v.s==='kinds'){
+  const c=CATS.find(c=>c.id===v.cat);
+  head(c.icon+' '+c.name,()=>openSheet({s:'cats'}));
+  const g=el('div','g2');
+  for(const K of KIND.filter(k=>k&&k.cat===v.cat)){
+   const d=el('div','card');
+   d.appendChild(prev(tierName(K,5)||tierName(K,1),72));
+   d.appendChild(el('b','',K.name));
+   d.appendChild(el('div','sm','от '+costOf(K,1)+' 💰'));
+   d.onclick=()=>openSheet({s:'detail',kid:K.id,level:1});
+   g.appendChild(d);
+  }
+  sh.appendChild(g);
+ }else if(v.s==='detail'){
+  const K=KIND[v.kid];
+  head(K.name,()=>openSheet({s:'kinds',cat:K.cat}));
+  const r=el('div','row');r.appendChild(prev(tierName(K,v.level),96));
+  const info=el('div','');info.appendChild(el('div','','Уровень '+v.level+' из '+MAXL));
+  info.appendChild(el('div','sm',statText(K,v.level)));
+  info.appendChild(el('div','','Цена: '+costOf(K,v.level)+' 💰'));
+  r.appendChild(info);sh.appendChild(r);
+  const lv=el('div','lv');
+  for(let l=1;l<=MAXL;l++){const b=el('button',l===v.level?'on':'',String(l));b.onclick=()=>openSheet({s:'detail',kid:v.kid,level:l});lv.appendChild(b)}
+  sh.appendChild(lv);
+  const go=el('button','big','Выбрать для постройки');go.style.width='100%';
+  go.onclick=()=>{closeSheet();setTool({kid:v.kid,level:v.level})};
+  sh.appendChild(go);
+ }else if(v.s==='info'){
+  const i=v.cell,K=KIND[Kd[i]];
+  if(!K){closeSheet();return}
+  const L=Lv[i],x=i%N,y=(i/N)|0;
+  head(K.name+' · ур.'+L);
+  const r=el('div','row');r.appendChild(prev(tierName(K,L),96));
+  const info=el('div','');info.appendChild(el('div','sm',statText(K,L)));
+  if(K.type!=='park'&&!conn(x,y))info.appendChild(el('div','sm','⚠ Нет дороги рядом — здание не работает'));
+  r.appendChild(info);sh.appendChild(r);
+  const row=el('div','row');
+  if(L<MAXL){
+   const c=costOf(K,L+1)-costOf(K,L);
+   const b=el('button','big','Улучшить до '+(L+1)+' · '+c+' 💰');
+   b.onclick=()=>{if(S.money<c)return msg('Не хватает денег',1500);S.money-=c;Lv[i]++;openSheet({s:'info',cell:i})};
+   row.appendChild(b);
+  }else row.appendChild(el('div','sm','Максимальный уровень'));
+  const d=el('button','x','Снести');
+  d.onclick=()=>{S.money+=Math.round(costOf(K,L)*0.5);Kd[i]=0;Lv[i]=0;closeSheet()};
+  row.appendChild(d);sh.appendChild(row);
+ }else if(v.s==='fin'){
+  head('Финансы');
+  sh.appendChild(el('div','sm','Деньги: '+Math.floor(S.money)+' · Кредит: '+Math.round(S.loan)+' (0,3% за ход)'));
+  sh.appendChild(el('div','sm','Налог: '+S.tax+'% · Доход за ход: '+(stats.income||0)));
+  const row=el('div','row');
+  const a=el('button','','Кредит +1000');a.onclick=()=>{if(S.loan<5000){S.loan+=1000;S.money+=1000}openSheet({s:'fin'})};
+  const b=el('button','','Погасить 1000');b.onclick=()=>{const p=Math.min(S.loan,S.money,1000);if(p>0){S.loan-=p;S.money-=p}openSheet({s:'fin'})};
+  row.appendChild(a);row.appendChild(b);sh.appendChild(row);
+  const r2=el('div','row');
+  const m=el('button','','Налог −');m.onclick=()=>{S.tax=Math.max(0,S.tax-2);openSheet({s:'fin'})};
+  const p=el('button','','Налог +');p.onclick=()=>{S.tax=Math.min(40,S.tax+2);openSheet({s:'fin'})};
+  r2.appendChild(m);r2.appendChild(p);sh.appendChild(r2);
+ }
+}
+function buildBar(){
+ const bar=$('bar');bar.innerHTML='';
+ const add=(t,fn,c)=>{const b=el('button',c||'',t);b.onclick=fn;bar.appendChild(b)};
+ add('🏗 Строить',()=>openSheet({s:'cats'}),'big');
+ add('🔨',()=>setTool(tool&&tool.demo?null:{demo:true}),tool&&tool.demo?'on':'');
+ add('💳',()=>openSheet({s:'fin'}));
+ add('🎯',home);
+ add('+',()=>cam.z=Math.min(1.6,cam.z*1.2));
+ add('−',()=>cam.z=Math.max(0.2,cam.z/1.2));
+}
+function topText(){
+ $('top').innerHTML='<span>💰 '+Math.floor(S.money)+'</span><span>📦 '+Math.floor(S.goods)+'</span><span>🌾 '+Math.floor(S.food)+'</span><span>Цена '+S.price.toFixed(1)+
+ '</span><span>👥 '+stats.pop+'/'+stats.jobs+'</span><span>Кредит '+Math.round(S.loan)+'</span><span>Налог '+S.tax+'%</span><span>День '+S.day+
+ '</span><span>Δ '+(stats.income||0)+'/ход</span>';
 }
 
 let lastT=0,lastTick=0,lastSave=0,lastTop=0;
@@ -270,16 +517,16 @@ function loop(ts){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)save()});
 
-(async()=>{
+async function start(){
  try{
   await loadSheets();analyze();
-  S=load()||fresh();
+  if(!load())fresh();
   const n=Math.min(1200,Math.floor((Date.now()-S.last)/TICK));
   if(n>3){const m0=S.money;for(let i=0;i<n;i++)tick();msg('Пока вас не было: '+n+' ходов, '+(S.money>=m0?'+':'')+Math.round(S.money-m0)+' монет',6000)}
   else tick();
-  buildBar();
-  if(!$('msg').textContent)msg('Дороги ('+Object.keys(roadBy).length+'/16): '+Object.keys(roadBy).map(m=>m+'='+roadBy[m].name.replace('cityTiles_','')).join(' '),15000);
+  home();buildBar();
   requestAnimationFrame(loop);
  }catch(e){msg('Ошибка: '+e.message)}
-})();
+}
+start();
 </script></body></html>
