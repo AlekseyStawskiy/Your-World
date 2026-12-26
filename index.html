@@ -1460,6 +1460,32 @@ buildBar=function(){
  add('＋','',()=>zoomBy(1.6),'sm');
  add('－','',()=>zoomBy(1/1.6),'sm');
 };
- 
+ /* ===== ЗАЩИТА ОТ ЗАВИСАНИЯ ===== */
+let errT=0;
+function reportErr(e,where){
+ try{console.error(where,e)}catch(_){}
+ const now=Date.now();if(now-errT<1500)return;errT=now;
+ msg('⚠ '+where+': '+((e&&e.message)||e),6000);
+}
+{
+ const _get=ART.get;
+ ART.get=function(K,L,v){
+  try{
+   if(K.type==='shop'&&['Лавка','Бутик','Супермаркет'].indexOf(K.name)<0)K={id:K.id,type:'shop',name:'Лавка'};
+   return _get.call(ART,K,L,v);
+  }catch(e){
+   reportErr(e,'art');
+   const c=document.createElement('canvas');c.width=2;c.height=2;
+   return {c,ox:0,oy:0,w:1,h:1,bx:0,by:0,bw:1,bh:1,smoke:[]};
+  }
+ };
+}
+{const _o=drawObj;drawObj=function(x,y){try{_o(x,y)}catch(e){reportErr(e,'здание')}}}
+{const _g=drawGround;drawGround=function(x,y){try{_g(x,y)}catch(e){reportErr(e,'земля')}}}
+{const _c=drawCar;drawCar=function(c){try{_c(c)}catch(e){reportErr(e,'машина')}}}
+{const _u=updateCars;updateCars=function(dt){try{_u(dt)}catch(e){reportErr(e,'движение')}}}
+refreshBank=function(){if(!view)return;const sh=$('sheet'),st=sh.scrollTop;drawSheet();sh.scrollTop=st};
+{const _loop=loop;loop=function(ts){try{_loop(ts)}catch(e){reportErr(e,'игра');requestAnimationFrame(loop)}}}
+
 start();
 </script></body></html>
