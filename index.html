@@ -4646,4 +4646,163 @@ const fixTb=()=>{try{
 }catch(e){}};
 new MutationObserver(fixTb).observe(tb,{childList:true,subtree:true});
 })();
+ /* ===== ПЛИНКО: много шариков одновременно ===== */
+(function(){
+ if(window.YWPLINKO)return;window.YWPLINKO=1;
+ const RISK={
+  low:{n:'Низкий',m:[8,3,1.5,1.1,0.9,0.5,0.9,1.1,1.5,3,8]},
+  mid:{n:'Средний',m:[22,5,2,1.4,0.55,0.35,0.55,1.4,2,5,22]},
+  high:{n:'Высокий',m:[60,10,3,1,0.25,0.2,0.25,1,3,10,60]}
+ };
+ const nf=n=>Math.floor(n).toLocaleString('ru-RU');
+ const api=()=>{const a=window.YWC&&YWC.api;
+  return (a&&typeof a.take==='function'&&typeof a.give==='function')?a:{take:b=>{if(S.money<b)return false;S.money-=b;return true},give:w=>{S.money+=w}}};
+ const rnd=()=>{try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296}catch(e){return Math.random()}};
+ let risk='mid',nb=10,bet=500,balls=[],raf=0,ov=null,cvs=null,g=null,geo=null,flash=[],busyBatches=0;
+ const els={};
+ const mk=(tag,css,txt)=>{const e=document.createElement(tag);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;return e};
+ const CH='border:1px solid #d4a017;border-radius:18px;padding:8px 12px;text-align:center;background:#6b1b2e;color:#fff;font-weight:700;font-size:14px;user-select:none';
+ const setStatus=t=>{if(els.st)els.st.textContent=t};
+ function build(){
+  ov=mk('div','position:fixed;left:0;top:0;right:0;bottom:0;z-index:31000;display:none;flex-direction:column;overflow-y:auto;background:radial-gradient(ellipse at top,#5b1020,#1c0610 70%);color:#fff;font-family:sans-serif;padding:8px 10px 24px;box-sizing:border-box');
+  ov.id='ywPl';
+  const hd=mk('div','display:flex;align-items:center;gap:8px;margin-bottom:6px');
+  hd.appendChild(mk('div','flex:1;font-size:20px;font-weight:900;color:#ffd166;letter-spacing:1px','🎱 ПЛИНКО'));
+  els.bal=mk('div','border:1px solid #d4a017;border-radius:16px;padding:6px 12px;font-weight:900;color:#ffe39a;font-size:15px');
+  hd.appendChild(els.bal);
+  const cl=mk('div','background:#a33;border-radius:10px;padding:8px 14px;font-size:18px','✕');cl.onclick=close;hd.appendChild(cl);
+  ov.appendChild(hd);
+  cvs=mk('canvas','display:block;margin:0 auto');ov.appendChild(cvs);g=cvs.getContext('2d');
+  els.st=mk('div','text-align:center;min-height:36px;font-size:15px;font-weight:700;color:#ffe39a;margin:6px 0');ov.appendChild(els.st);
+  const rr=mk('div','display:flex;gap:8px;margin:6px 0');
+  els.risk=[];
+  for(const k of ['low','mid','high']){
+   const b=mk('div',CH+';flex:1',RISK[k].n);b.onclick=()=>{if(balls.length)return;risk=k;paint();draw()};b.dataset.k=k;els.risk.push(b);rr.appendChild(b);
+  }
+  ov.appendChild(rr);
+  const nr=mk('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:6px 0');
+  nr.appendChild(mk('span','font-weight:700;color:#ffe39a','Шариков:'));
+  els.nb=[];
+  for(const n of [1,5,10,25,50,100,300]){
+   const c=mk('span',CH,String(n));c.dataset.n=n;c.onclick=()=>{nb=n;els.inN.value='';paint()};els.nb.push(c);nr.appendChild(c);
+  }
+  els.inN=mk('input','width:72px;border:1px solid #d4a017;border-radius:18px;padding:8px;background:#2a0712;color:#fff;text-align:center;font-size:14px');
+  els.inN.type='number';els.inN.placeholder='своё';els.inN.inputMode='numeric';
+  els.inN.oninput=()=>{nb=Math.max(1,Math.min(1000,Math.floor(+els.inN.value)||1));paint()};
+  nr.appendChild(els.inN);ov.appendChild(nr);
+  const br=mk('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:6px 0');
+  const half=mk('span',CH,'½');half.onclick=()=>{bet=Math.max(1,Math.floor(bet/2));paint()};
+  els.bet=mk('span','min-width:90px;text-align:center;font-size:22px;font-weight:900;color:#ffd166');
+  const dbl=mk('span',CH,'×2');dbl.onclick=()=>{bet=Math.min(1e9,bet*2);paint()};
+  br.appendChild(half);br.appendChild(els.bet);br.appendChild(dbl);ov.appendChild(br);
+  const cr=mk('div','display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:4px 0');
+  for(const v of [500,1000,10000,100000]){const c=mk('span',CH,nf(v));c.onclick=()=>{bet=v;paint()};cr.appendChild(c)}
+  const mx=mk('span',CH,'Макс');mx.onclick=()=>{bet=Math.max(1,Math.floor(S.money/nb));paint()};cr.appendChild(mx);
+  ov.appendChild(cr);
+  els.tot=mk('div','text-align:center;font-size:14px;color:#cfe3f5;margin:6px 0');ov.appendChild(els.tot);
+  const go=mk('div','margin:6px auto;background:linear-gradient(#f2c230,#b07d0c);color:#2a0712;font-weight:900;font-size:20px;padding:14px 34px;border-radius:30px;text-align:center;width:max-content','БРОСИТЬ ВСЕ');
+  go.onclick=launch;ov.appendChild(go);els.go=go;
+  document.body.appendChild(ov);
+  paint();
+ }
+ function paint(){
+  els.risk.forEach(b=>{const on=b.dataset.k===risk;b.style.background=on?'#d4a017':'#6b1b2e';b.style.color=on?'#2a0712':'#fff'});
+  els.nb.forEach(c=>{const on=+c.dataset.n===nb;c.style.background=on?'#d4a017':'#6b1b2e';c.style.color=on?'#2a0712':'#fff'});
+  els.bet.textContent=nf(bet);
+  els.tot.textContent='Шариков: '+nb+' · ставка на шарик: '+nf(bet)+' · всего спишется: '+nf(bet*nb)+' 💰';
+  els.go.style.opacity=S.money>=bet*nb?'1':'0.5';
+  draw();
+ }
+ function layout(){
+  const W=Math.min(innerWidth-20,460),dx=W/12.5,dy=dx*0.95,top=dx*1.3,sy=top+10*dy+6,sh=dx*0.85,H=Math.ceil(sy+sh+8);
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  cvs.style.width=W+'px';cvs.style.height=H+'px';cvs.width=W*dpr;cvs.height=H*dpr;
+  g.setTransform(dpr,0,0,dpr,0,0);
+  geo={W,H,dx,dy,top,sy,sh,cx:W/2};
+ }
+ function pos(b,now){
+  const t=(now-b.t0)/b.dur;if(t<0)return null;
+  const G=geo,steps=10,u=Math.min(0.999999,t)*steps,i=Math.floor(u),s=u-i;
+  let x=G.cx;
+  for(let r=0;r<i;r++)x+=(b.p[r]?0.5:-0.5)*G.dx;
+  const y0=G.top+i*G.dy-G.dx*0.28,y1=G.top+(i+1)*G.dy-G.dx*0.28;
+  const xe=x+(b.p[i]?0.5:-0.5)*G.dx,sm=s*s*(3-2*s);
+  return [x+(xe-x)*sm,y0+(y1-y0)*s*s-Math.sin(Math.PI*s)*G.dy*0.28];
+ }
+ function draw(){
+  if(!g||!geo)return;
+  const G=geo,now=performance.now(),M=RISK[risk].m;
+  g.clearRect(0,0,G.W,G.H);
+  g.fillStyle='#fff';
+  for(let r=0;r<10;r++)for(let j=0;j<=r;j++){g.beginPath();g.arc(G.cx+(j-r/2)*G.dx,G.top+r*G.dy,G.dx*0.09,0,6.283);g.fill()}
+  g.textAlign='center';g.textBaseline='middle';g.font='bold '+Math.round(G.dx*0.33)+'px sans-serif';
+  for(let k=0;k<11;k++){
+   const x=G.cx+(k-5)*G.dx,m=M[k],f=flash[k]&&now-flash[k]<350;
+   g.fillStyle=f?'#fff':(m>=5?'#c0392b':m>=1.4?'#d98c1f':m>=1?'#8a5a1a':'#5a2a3a');
+   g.beginPath();g.roundRect?g.roundRect(x-G.dx/2+2,G.sy,G.dx-4,G.sh,6):g.rect(x-G.dx/2+2,G.sy,G.dx-4,G.sh);g.fill();
+   g.fillStyle=f?'#2a0712':'#fff';g.fillText(m+'×',x,G.sy+G.sh/2);
+  }
+  const R=balls.length>150?G.dx*0.1:G.dx*0.17;
+  g.fillStyle='#ffd166';
+  for(const b of balls){const p=pos(b,now);if(p){g.beginPath();g.arc(p[0],p[1],R,0,6.283);g.fill()}}
+ }
+ function tickBalls(){
+  raf=0;const now=performance.now();
+  const keep=[];
+  for(const b of balls){
+   if(now-b.t0>=b.dur){
+    flash[b.k]=now;
+    const B=b.b;B.win+=B.bet*B.m[b.k];B.landed++;
+    if(B.landed===B.n){
+     const w=Math.floor(B.win);
+     if(w>0)api().give(w,'plinko');
+     const d=w-B.total;
+     setStatus('Итог: ставка '+nf(B.total)+' · выигрыш '+nf(w)+' · '+(d>=0?'+':'−')+nf(Math.abs(d))+' 💰');
+     busyBatches--;paint();
+    }
+   }else keep.push(b);
+  }
+  balls=keep;
+  draw();
+  if(els.bal)els.bal.textContent='💰 '+nf(S.money);
+  if(balls.length||flash.some(t=>t&&now-t<350))raf=requestAnimationFrame(tickBalls);
+ }
+ function launch(){
+  const total=bet*nb;
+  if(bet<1||nb<1)return;
+  if(S.money<total){setStatus('Не хватает денег: нужно '+nf(total)+' 💰');return}
+  if(!api().take(total,'plinko')){setStatus('Не хватает денег');return}
+  const B={n:nb,bet,total,win:0,landed:0,m:RISK[risk].m.slice()};
+  busyBatches++;
+  const now=performance.now();
+  for(let i=0;i<nb;i++){
+   const p=[];let k=0;
+   for(let r=0;r<10;r++){const v=rnd()<0.5?1:0;p.push(v);k+=v}
+   balls.push({p,k,t0:now+rnd()*500,dur:2000+rnd()*600,b:B});
+  }
+  setStatus('Падает шариков: '+nb+' …');
+  paint();
+  if(!raf)raf=requestAnimationFrame(tickBalls);
+ }
+ function open(){
+  if(!ov)build();
+  ov.style.display='flex';
+  layout();paint();
+  if(els.bal)els.bal.textContent='💰 '+nf(S.money);
+ }
+ function close(){if(ov)ov.style.display='none'}
+ setInterval(()=>{if(ov&&ov.style.display!=='none'&&els.bal)els.bal.textContent='💰 '+nf(S.money)},400);
+ let sched=false;
+ const findBtn=()=>{const r=document.getElementById('cas');if(!r)return null;for(const b of r.querySelectorAll('button'))if(/БРОСИТЬ/i.test(b.textContent||''))return b;return null};
+ const ensure=()=>{sched=false;try{
+  const old=document.getElementById('ywBalls');if(old)old.remove();
+  const b=findBtn();if(!b||document.getElementById('ywPlOpen'))return;
+  const o=mk('div','margin:10px auto;width:max-content;max-width:90%;text-align:center;border:2px solid #ffd166;border-radius:28px;padding:12px 22px;background:#6b1b2e;color:#ffe39a;font-weight:900;font-size:16px','🎱 Плинко: много шариков');
+  o.id='ywPlOpen';o.onclick=open;
+  b.parentNode.insertBefore(o,b);
+ }catch(e){}};
+ const sc=()=>{if(!sched){sched=true;requestAnimationFrame(ensure)}};
+ new MutationObserver(sc).observe(document.getElementById('cas')||document.body,{childList:true,subtree:true});
+ sc();
+})();
 </script></body></html>
