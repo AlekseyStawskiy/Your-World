@@ -33,12 +33,13 @@ async function loadSheets(){
   for(const n of doc.getElementsByTagName('*')){
    if(n.getAttribute('x')===null||n.getAttribute('width')===null)continue;
    const name=(n.getAttribute('name')||'').replace('.png','');
-   F[name]={img,x:+n.getAttribute('x'),y:+n.getAttribute('y'),w:+n.getAttribute('width'),h:+n.getAttribute('height')};
+   F[name]={name,img,x:+n.getAttribute('x'),y:+n.getAttribute('y'),w:+n.getAttribute('width'),h:+n.getAttribute('height')};
   }
  }
 }
 
 const roadBy={};
+const BAD=['000','002','003','006','036','056','057','058','064','065'].map(i=>'cityTiles_'+i);
 function analyze(){
  const best={};
  const oc=document.createElement('canvas');
@@ -72,7 +73,7 @@ function analyze(){
   if(asph(cx-28,cy-14))m|=8;
   const cm=asph(cx,cy);
   if(m===0&&!cm)continue;
-  const score=white*0.05+col*0.05+Math.abs(f.h-101)*3+(cm?0:5);
+  const score=white*0.05+col*0.05+Math.abs(f.h-101)*3+(cm?0:5)+(BAD.includes(k)?1000:0);
   if(!best[m]||score<best[m].score)best[m]={f,score};
  }
  for(const m in best)roadBy[m]=best[m].f;
@@ -84,7 +85,7 @@ const B='buildingTiles_';
 const SPR={
  2:[14,21,22,29,30,36,37].map(i=>B+String(i).padStart(3,'0')),
  3:[1,2,3,4,9,10,12,26,28,34].map(i=>B+String(i).padStart(3,'0')),
- 4:[B+'105',B+'112'],
+ 4:[11,27,35,33,25].map(i=>B+String(i).padStart(3,'0')),
  5:['cityTiles_067']
 };
 let S=null;
@@ -277,7 +278,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&S)save()})
   if(n>3){const m0=S.money;for(let i=0;i<n;i++)tick();msg('Пока вас не было: '+n+' ходов, '+(S.money>=m0?'+':'')+Math.round(S.money-m0)+' монет',6000)}
   else tick();
   buildBar();
-  if(!$('msg').textContent)msg('Дорожных форм найдено: '+Object.keys(roadBy).length+' из 16',5000);
+  if(!$('msg').textContent)msg('Дороги ('+Object.keys(roadBy).length+'/16): '+Object.keys(roadBy).map(m=>m+'='+roadBy[m].name.replace('cityTiles_','')).join(' '),15000);
   requestAnimationFrame(loop);
  }catch(e){msg('Ошибка: '+e.message)}
 })();
