@@ -3258,4 +3258,151 @@ document.head.appendChild(css);
  });
 }
 })();
+ /* ===== КАЗИНО: ГОРОДСКАЯ ЛОТЕРЕЯ (Firebase) ===== */
+(function(){
+if(!window.YWC||window.YWC._lot)return;
+YWC._lot=1;
+const A=YWC.api;
+const ROUND=10*60*1000,PRICE=5000,MAXT=50,FEE=0.1;
+const BASE='https://www.gstatic.com/firebasejs/10.12.2/';
+let FB=null;
+function findCfg(){
+ if(window.YWC_FB)return window.YWC_FB;
+ const txt=Array.from(document.scripts).map(s=>s.textContent).join('\n');
+ const g=k=>{const m=txt.match(new RegExp(k+'\\s*:\\s*["\']([^"\']+)["\']'));return m&&m[1]};
+ const cfg={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),appId:g('appId')};
+ if(!cfg.apiKey||!cfg.projectId)return null;
+ const sb=g('storageBucket'),ms=g('messagingSenderId');
+ if(sb)cfg.storageBucket=sb;if(ms)cfg.messagingSenderId=ms;
+ return cfg;
+}
+async function init(){
+ if(FB)return FB;
+ const cfg=findCfg();
+ if(!cfg)throw new Error('Не найден firebaseConfig в index.html');
+ const [appM,authM,fs]=await Promise.all([import(BASE+'firebase-app.js'),import(BASE+'firebase-auth.js'),import(BASE+'firebase-firestore.js')]);
+ const app=appM.getApps().length?appM.getApp():appM.initializeApp(cfg);
+ const auth=authM.getAuth(app);
+ await auth.authStateReady();
+ FB={auth,db:fs.getFirestore(app),fs};
+ return FB;
+}
+const rid=n=>'r'+n,nowRound=()=>Math.floor(Date.now()/ROUND);
+const cs=()=>S.cas||(S.cas={bet:0,win:0,rounds:0,daily:0});
+const who=u=>u.displayName||(u.email||'').split('@')[0]||'Игрок';
+async function drawRound(N){
+ const {db,fs}=FB,ref=fs.doc(db,'lottery',rid(N));
+ await fs.runTransaction(db,async tx=>{
+  const s=await tx.get(ref);
+  if(!s.exists())return;
+  const d=s.data();if(d.drawn)return;
+  const ids=Object.keys(d.t||{});let winner=null,prize=0;
+  if(ids.length===1){winner=ids[0];prize=d.pot}
+  else if(ids.length>1){
+   let r=Math.random()*d.total;
+   for(const id of ids){r-=d.t[id];if(r<0){winner=id;break}}
+   if(!winner)winner=ids[ids.length-1];
+   prize=Math.floor(d.pot*(1-FEE));
+  }
+  let pend=0;const wr=winner?fs.doc(db,'lottery','w_'+winner):null;
+  if(wr){const ws=await tx.get(wr);pend=ws.exists()?(ws.data().pending||0):0}
+  tx.update(ref,{drawn:true,winner:winner,winnerName:winner?d.n[winner]:null,prize});
+  if(wr)tx.set(wr,{pending:pend+prize});
+ });
+}
+async function claim(){
+ const {db,auth,fs}=FB,u=auth.currentUser;if(!u)return 0;
+ const wr=fs.doc(db,'lottery','w_'+u.uid);
+ const got=await fs.runTransaction(db,async tx=>{
+  const s=await tx.get(wr);const p=s.exists()?(s.data().pending||0):0;
+  if(p>0)tx.set(wr,{pending:0});
+  return p;
+ });
+ if(got>0){S.money+=got;cs().win+=got;A.refresh();try{save()}catch(e){}A.toast('🏆 Лотерея: выигрыш '+fmt(got)+' 💰',4500)}
+ return got;
+}
+async function buyTickets(N,n){
+ const {db,auth,fs}=FB,u=auth.currentUser;if(!u)throw new Error('Войдите в аккаунт');
+ if(Date.now()>=(N+1)*ROUND)throw new Error('Раунд закончился');
+ const price=PRICE*n,ref=fs.doc(db,'lottery',rid(N));
+ await fs.runTransaction(db,async tx=>{
+  const s=await tx.get(ref);
+  const d=s.exists()?s.data():{pot:0,total:0,t:{},n:{},drawn:false,id:N};
+  if(d.drawn)throw new Error('Раунд уже разыгран');
+  d.t=d.t||{};d.n=d.n||{};
+  const mine=d.t[u.uid]||0;
+  if(mine+n>MAXT)throw new Error('Не больше '+MAXT+' билетов за раунд');
+  d.t[u.uid]=mine+n;d.n[u.uid]=who(u);d.pot=(d.pot||0)+price;d.total=(d.total||0)+n;d.id=N;
+  tx.set(ref,d);
+ });
+}
+YWC._lotT={drawRound,claim,buyTickets,setFB:f=>{FB=f}};
+
+let timer=0,unsub=null;
+YWC.add({id:'lottery',icon:'🎫',name:'Лотерея',note:'Общий банк · розыгрыш каждые 10 мин',
+ stop(){clearInterval(timer);if(unsub){try{unsub()}catch(e){}unsub=null}},
+ render(st,Aa){
+  const wrap=document.createElement('div');wrap.style.textAlign='center';
+  const mk=(c,t)=>{const d=document.createElement('div');if(c)d.className=c;if(t)d.textContent=t;wrap.appendChild(d);return d};
+  mk('cbox','🎫 Городская лотерея. Билет '+fmt(PRICE)+' 💰, до '+MAXT+' билетов за раунд. Розыгрыш каждые 10 минут, победитель забирает 90% банка. Если участник один, ставка возвращается.');
+  const pot=mk('mult','…');pot.style.fontSize='34px';
+  const left=mk('tot','');
+  const stat=mk('tot','Подключение…');
+  const out=mk('win','');
+  const row=document.createElement('div');row.className='chips';row.style.justifyContent='center';wrap.appendChild(row);
+  const last=mk('cbox','');
+  let cur=null,N=nowRound(),busy=false,ready=false;
+  const render=()=>{
+   pot.textContent=fmt((cur&&cur.pot)||0)+' 💰';
+   const u=ready&&FB.auth.currentUser,mine=(u&&cur&&cur.t&&cur.t[u.uid])||0;
+   stat.textContent='Билетов в раунде: '+((cur&&cur.total)||0)+' · у вас: '+mine+(cur&&cur.total&&mine?' · шанс '+(mine/cur.total*100).toFixed(1)+'%':'');
+   row.innerHTML='';
+   for(const n of [1,5,10,25]){
+    const b=document.createElement('button');b.className='gold';b.style.fontSize='14px';b.textContent='🎫×'+n+' · '+fmt(n*PRICE);
+    b.disabled=!ready||busy||mine+n>MAXT;
+    b.onclick=async()=>{
+     if(busy)return;
+     if(!Aa.take(n*PRICE))return;
+     busy=true;render();out.textContent='';out.className='win';
+     try{await buyTickets(N,n);out.textContent='Куплено билетов: '+n}
+     catch(e){S.money+=n*PRICE;Aa.refresh();out.textContent=e.message||'Ошибка';out.className='win lose'}
+     busy=false;render();
+    };
+    row.appendChild(b);
+   }
+  };
+  const sub=()=>{
+   if(unsub){try{unsub()}catch(e){}}
+   const {db,fs}=FB;
+   unsub=fs.onSnapshot(fs.doc(db,'lottery',rid(N)),s=>{cur=s.exists()?s.data():null;render()},e=>{stat.textContent='Нет доступа к Firestore: '+(e.code||e.message)+'. Проверьте правила (шаг 1).'});
+  };
+  const showLast=async()=>{
+   try{
+    const {db,fs}=FB,s=await fs.getDoc(fs.doc(db,'lottery',rid(N-1)));
+    if(s.exists()&&s.data().drawn){const d=s.data();last.textContent=d.winner?('Прошлый розыгрыш: победитель '+d.winnerName+' · '+fmt(d.prize)+' 💰'):'Прошлый розыгрыш: билетов не было'}
+    else last.textContent='Прошлый розыгрыш: нет данных';
+   }catch(e){}
+  };
+  const rollover=async()=>{
+   try{await drawRound(N-1);await drawRound(N-2)}catch(e){}
+   try{await claim()}catch(e){}
+   await showLast();
+  };
+  (async()=>{
+   try{
+    await init();
+    if(!FB.auth.currentUser){stat.textContent='Войдите в аккаунт, чтобы играть в лотерею';return}
+    ready=true;sub();await rollover();render();
+    timer=setInterval(async()=>{
+     const rem=(N+1)*ROUND-Date.now();
+     if(rem<=0){const nn=nowRound();if(nn!==N){N=nn;cur=null;sub();render();await rollover()}}
+     const r=Math.max(0,(N+1)*ROUND-Date.now()),m=Math.floor(r/60000),s=Math.floor(r/1000)%60;
+     left.textContent='До розыгрыша: '+m+':'+String(s).padStart(2,'0');
+    },1000);
+   }catch(e){stat.textContent='Ошибка подключения: '+(e.message||e)}
+  })();
+  st.appendChild(wrap);
+ }
+});
+})();
 </script></body></html>
