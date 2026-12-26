@@ -2067,4 +2067,81 @@ function fixTop(){
 new MutationObserver(fixTop).observe(top,{childList:true});
 fixTop();
 })(); 
+ /* ===== ЗОНЫ ОБСЛУЖИВАНИЯ: ПОКАЗ РАДИУСА И ПЛАТА ЗА СОДЕРЖАНИЕ ===== */
+(function(){
+const COL={police:'59,130,246',health:'239,68,68',fire:'249,115,22'};
+const RATE={police:0.12,health:0.12,fire:0.15};
+const svOf=id=>{const s=SV[id];return (s&&s!=='edu')?s:null};
+const rOf=(s,L)=>SVR[s][0]+SVR[s][1]*L;
+const area=r=>Math.PI*r*r;
+const feeOf=(s,L)=>Math.round(area(rOf(s,L))*RATE[s]);
+
+{
+ const _tk=tick;
+ tick=function(){
+  _tk();
+  try{
+   let fee=0;
+   for(let i=0;i<N*N;i++){
+    const k=Kd[i];if(!k)continue;
+    const s=svOf(k);if(!s)continue;
+    if(!conn(i%N,(i/N)|0))continue;
+    fee+=feeOf(s,Lv[i]);
+   }
+   S.money-=fee;
+   if(stats&&stats.income!=null)stats.income=Math.round(stats.income-fee);
+  }catch(e){}
+ };
+}
+
+{
+ const _ds=drawSheet;
+ drawSheet=function(){
+  _ds();
+  try{
+   if(!view)return;
+   let s=null,L=1;
+   if(view.s==='info'){const k=Kd[view.cell];s=k&&svOf(k);L=Lv[view.cell]}
+   else if(view.s==='detail'){s=svOf(view.kid);L=view.level}
+   if(!s)return;
+   const r=rOf(s,L);
+   let h='<h4>🛡 Зона обслуживания</h4><div class="mut">Радиус: <b>'+r.toFixed(1)+' кл.</b> (около '+Math.round(area(r))+' клеток)</div>'
+    +'<div class="mut">Плата за содержание: <b>'+feeOf(s,L)+' 💰/ход</b> (кроме обычных расходов)</div>';
+   if(L<MAXL){const r2=rOf(s,L+1);h+='<div class="mut">Следующий уровень: радиус '+r2.toFixed(1)+', содержание '+feeOf(s,L+1)+' 💰/ход</div>'}
+   h+='<div class="mut">Дома за границей зоны не обслуживаются — стройте ещё одно здание.</div>';
+   $('sheet').appendChild(mkEl('div','bbox',h));
+  }catch(e){}
+ };
+}
+
+{
+ const _rd=render;
+ render=function(){
+  _rd();
+  try{
+   let s=null,cx=0,cy=0,L=1;
+   if(tool&&!tool.demo&&hover){
+    const q=svOf(tool.kid);
+    if(q&&hover[0]>=0&&hover[1]>=0&&hover[0]<N&&hover[1]<N){s=q;cx=hover[0];cy=hover[1];L=tool.level}
+   }else if(view&&view.s==='info'){
+    const k=Kd[view.cell],q=k&&svOf(k);
+    if(q){s=q;cx=view.cell%N;cy=(view.cell/N)|0;L=Lv[view.cell]}
+   }
+   if(!s)return;
+   const r=rOf(s,L),R=Math.ceil(r);
+   ctx.setTransform(dpr,0,0,dpr,0,0);
+   ctx.translate(W/2+cam.x,H/2+cam.y);ctx.scale(cam.z,cam.z);
+   ctx.beginPath();
+   for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    if(dx*dx+dy*dy>r*r)continue;
+    const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=N||y>=N)continue;
+    const sx=(x-y)*66,ty=(x+y)*33-zAt(x,y);
+    ctx.moveTo(sx,ty);ctx.lineTo(sx+66,ty+33);ctx.lineTo(sx,ty+66);ctx.lineTo(sx-66,ty+33);ctx.closePath();
+   }
+   ctx.fillStyle='rgba('+COL[s]+',0.22)';ctx.fill();
+   ctx.strokeStyle='rgba('+COL[s]+',0.55)';ctx.lineWidth=1.5;ctx.stroke();
+  }catch(e){}
+ };
+}
+})();
 </script></body></html>
