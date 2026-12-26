@@ -2468,4 +2468,30 @@ function drawEv(ev,now){
  };
 }
 })();
+ /* ===== ПОКАЗ ВОЗВРАТА ЗА СНОС ===== */
+(function(){
+const refund=(k,L)=>Math.round(costOf(KIND[k],L)*0.5);
+{
+ const _ds=drawSheet;
+ drawSheet=function(){
+  _ds();
+  try{
+   if(!view||view.s!=='info')return;
+   const k=Kd[view.cell];if(!k)return;
+   const v=refund(k,Lv[view.cell]);
+   for(const b of $('sheet').querySelectorAll('button'))
+    if(b.textContent.trim()==='Снести')b.textContent='Снести · +'+fmt(v)+' 💰';
+  }catch(e){}
+ };
+}
+{
+ const _pl=place;
+ place=function(x,y,q){
+  let v=0;
+  if(tool&&tool.demo&&x>=0&&y>=0&&x<N&&y<N){const k=Kd[x+y*N];if(k)v=refund(k,Lv[x+y*N])}
+  _pl(x,y,q);
+  if(v>0&&!Kd[x+y*N])msg('🔨 Снесено: +'+fmt(v)+' 💰',2000);
+ };
+}
+})();
 </script></body></html>
