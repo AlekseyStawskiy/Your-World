@@ -4453,4 +4453,72 @@ try{buildBar()}catch(e){}
  }catch(e){}};
  new MutationObserver(strip).observe(sh,{childList:true,subtree:true});
 })();
+ /* ===== ОФИСЫ: 10 видов, без уровней ===== */
+(function(){
+if(window.YWOFF)return;
+window.YWOFF=1;
+const oldC=L=>costOf(KIND[15],L),R=[];
+for(let l=0;l<=MAXL;l++)R[l]=Math.max(0,oldC(Math.max(1,l))-oldC(1));
+if(!CATS.some(c=>c.id==='off'))CATS.push({id:'off',name:'Офисы',icon:'🏢'});
+const DEF=[
+ {n:'Рекламное агентство',p:60000,img:'city_offices_a-1',f:c=>25*c.shop,d:'+25 за каждый магазин'},
+ {n:'Юридическая контора',p:100000,img:'library-1',f:()=>S.tax*15,d:'+15 за каждый 1% налога'},
+ {n:'Агентство недвижимости',p:150000,img:'city_shops_a-1',f:()=>0.5*stats.pop,d:'+0,5 за каждого жителя'},
+ {n:'Консалтинговая фирма',p:220000,img:'community_lab-1',f:c=>30*c.fact,d:'+30 за каждое производство'},
+ {n:'Логистическая компания',p:300000,img:'carpark-1',f:()=>Math.min(800,S.goods*0.1),d:'+10% от товаров на складе (до 800)'},
+ {n:'Страховая компания',p:400000,img:'city_university_a-1',f:c=>20*c.svc,d:'+20 за каждое здание услуг'},
+ {n:'IT-студия',p:520000,img:'city_offices_b-1',f:()=>1.2*Math.min(stats.pop,stats.jobs),d:'+1,2 за каждого работающего жителя'},
+ {id:15,n:'Банковский филиал',p:680000,img:'bank-1',f:()=>Math.min(3000,S.money*0.0005),d:'+0,05% от наличных (до 3000)'},
+ {n:'Инвестиционный фонд',p:850000,img:'city_university_b-1',f:()=>(Math.random()-0.35)*12000,d:'доход колеблется: от −4200 до +7800'},
+ {n:'Криптоофис',p:1000000,img:'landing-1',f:()=>Math.random()*4000,d:'случайный бонус 0–4000'}
+];
+const OFF={};
+for(const D of DEF){
+ const v=Math.round(D.p/250);
+ let K;
+ if(D.id){K=KIND[D.id];K.name=D.n;K.base=D.p;K.v=v;K.st=[D.img];K.cat='off'}
+ else{K={id:KIND.length,cat:'off',type:'office',name:D.n,base:D.p,v:v,st:[D.img]};KIND.push(K)}
+ OFF[K.id]={f:D.f,d:D.d};
+}
+{const _s=statText;statText=function(K,L){
+ const o=OFF[K.id];
+ if(o)return 'Рабочих мест '+JOBS.office+' · доход +'+K.v+'/ход · бонус: '+o.d;
+ return _s(K,L);
+}}
+{const _t=tick;tick=function(){
+ _t();
+ try{
+  const c={shop:0,fact:0,svc:0},cnt={};
+  for(let i=0;i<N*N;i++){
+   const k=Kd[i];if(!k)continue;
+   const x=i%N,y=(i/N)|0;if(!conn(x,y))continue;
+   const t=KIND[k].type;
+   if(t==='shop')c.shop++;else if(t==='fact')c.fact++;else if(t==='service')c.svc++;
+   if(OFF[k])cnt[k]=(cnt[k]||0)+1;
+  }
+  let b=0;for(const k in cnt)b+=cnt[k]*Math.round(OFF[k].f(c));
+  if(b){S.money+=b;stats.income=Math.round((stats.income||0)+b)}
+ }catch(e){}
+}}
+const flat=()=>{try{
+ for(let i=0;i<N*N;i++){const k=Kd[i];if(OFF[k]&&Lv[i]>1){if(k===15)S.money+=R[Lv[i]]||0;Lv[i]=1}}
+}catch(e){}};
+flat();setInterval(flat,2000);
+const sh=$('sheet'),tb=$('tb');
+const fix=()=>{try{
+ if(!view)return;
+ let k=0;if(view.s==='detail')k=view.kid;else if(view.s==='info')k=Kd[view.cell];
+ if(!OFF[k])return;
+ sh.querySelectorAll('.lv').forEach(e=>e.remove());
+ sh.querySelectorAll('button').forEach(b=>{if(/Улучшить/.test(b.textContent||''))b.remove()});
+ sh.querySelectorAll('div').forEach(d=>{if(d.children.length)return;const t=d.textContent||'';if(/^Уровень \d+ из \d+$/.test(t))d.textContent='Без уровней';else if(t==='Максимальный уровень')d.remove()});
+ const h=sh.querySelector('h3');if(h&&/ · ур\.\d+/.test(h.textContent))h.textContent=h.textContent.replace(/ · ур\.\d+/,'');
+}catch(e){}};
+new MutationObserver(fix).observe(sh,{childList:true,subtree:true});
+const fixTb=()=>{try{
+ if(!tool||!OFF[tool.kid])return;
+ tb.querySelectorAll('span').forEach(s=>{if(/ ур\.\d+/.test(s.textContent))s.textContent=s.textContent.replace(/ ур\.\d+/,'')});
+}catch(e){}};
+new MutationObserver(fixTb).observe(tb,{childList:true,subtree:true});
+})();
 </script></body></html>
