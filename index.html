@@ -637,5 +637,117 @@ function render(){
   }
  }
 }
+/* ===== УМНОЕ ДВИЖЕНИЕ МАШИН ===== */
+const LEN={sedan:.34,taxi:.34,police:.34,van:.38,ambulance:.38,garbage:.44,bus:.6};
+const EK=N*N;
+const nbN=(x,y)=>nbRoads(x,y).length;
+function needLock(x,y){
+ const nb=nbRoads(x,y);
+ if(nb.length>=3)return true;
+ if(nb.length===2)return !(nb[0][0]-x===-(nb[1][0]-x)&&nb[0][1]-y===-(nb[1][1]-y));
+ return false;
+}
+let carId=1;const locks=new Map();
+function pickNext(c){
+ const nb=nbRoads(c.tx,c.ty).filter(([a,b])=>!(a===c.x&&b===c.y));
+ if(!nb.length){c.nx=c.x;c.ny=c.y}
+ else{
+  const sx=c.tx+(c.tx-c.x),sy=c.ty+(c.ty-c.y);
+  const st=nb.find(([a,b])=>a===sx&&b===sy);
+  if(st&&Math.random()<0.55){c.nx=sx;c.ny=sy}
+  else{const [a,b]=nb[Math.floor(Math.random()*nb.length)];c.nx=a;c.ny=b}
+ }
+ c.turn=(c.nx-c.tx)!==(c.tx-c.x)||(c.ny-c.ty)!==(c.ty-c.y);
+}
+function spawnCar(){
+ let x=0,y=0,tries=0,ok=false;
+ while(tries++<400){
+  x=Math.floor(Math.random()*N);y=Math.floor(Math.random()*N);
+  if(!isRoad(x,y)||!nbN(x,y)||nbN(x,y)>=3)continue;
+  if(cars.some(o=>Math.abs(o.x-x)+Math.abs(o.y-y)<2||Math.abs(o.tx-x)+Math.abs(o.ty-y)<2))continue;
+  ok=true;break;
+ }
+ if(!ok)return;
+ const nb=nbRoads(x,y),f=nb[Math.floor(Math.random()*nb.length)];
+ const type=CT[Math.floor(Math.random()*CT.length)],cl=COLS[type];
+ const c={id:carId++,type,col:cl[Math.floor(Math.random()*cl.length)],x,y,tx:f[0],ty:f[1],nx:0,ny:0,p:0,sp:0.9+Math.random()*0.5,v:0,pd:null,stuck:0,ghost:0,hold:-1,wait:0,turn:false};
+ pickNext(c);cars.push(c);
+}
+function updateCars(dt){
+ roadTimer-=dt;
+ if(roadTimer<=0){roadTimer=1;roadCount=0;for(let i=0;i<N*N;i++)if(Kd[i]===1)roadCount++}
+ const want=Math.min(40,Math.floor(roadCount/4));
+ cars=cars.filter(c=>isRoad(c.x,c.y)&&isRoad(c.tx,c.ty));
+ if(cars.length<want)spawnCar();
+ if(cars.length>want)cars.length=want;
+ for(const c of cars)if(!isRoad(c.nx,c.ny)||Math.abs(c.nx-c.tx)+Math.abs(c.ny-c.ty)!==1)pickNext(c);
+ const alive=new Map(cars.map(c=>[c.id,c]));
+ for(const [cell,id] of [...locks]){const o=alive.get(id);if(!o||o.hold!==cell)locks.delete(cell)}
+ for(const c of cars)if(c.hold>=0&&locks.get(c.hold)!==c.id)c.hold=-1;
+ const edges=new Map();
+ const ek=(a,b,c2,d)=>(a+b*N)*EK+(c2+d*N);
+ for(const c of cars){const k=ek(c.x,c.y,c.tx,c.ty);let l=edges.get(k);if(!l)edges.set(k,l=[]);l.push(c)}
+ const key=c=>c.wait>0.4?100+c.wait:c.p;
+ const order=cars.slice().sort((a,b)=>key(b)-key(a));
+ for(const c of order){
+  const half=(LEN[c.type]||.34)/2;
+  if(c.ghost>0){c.ghost-=dt;if(c.ghost<=0)c.stuck=0}
+  const gh=c.ghost>0;
+  let target=c.sp,lead=null,gap=0,need=0;
+  if(!gh){
+   const same=edges.get(ek(c.x,c.y,c.tx,c.ty));
+   if(same)for(const o of same)if(o!==c&&o.p>c.p&&o.ghost<=0&&(!lead||o.p<lead.p))lead=o;
+   if(lead)gap=lead.p-c.p;
+   else{
+    const nl=edges.get(ek(c.tx,c.ty,c.nx,c.ny));
+    if(nl)for(const o of nl)if(o!==c&&o.ghost<=0&&(!lead||o.p<lead.p))lead=o;
+    if(lead)gap=(1-c.p)+lead.p;
+   }
+   if(lead){need=half+(LEN[lead.type]||.34)/2+0.07;target=Math.min(target,Math.max(0,gap-need)*3.2)}
+  }
+  const Q=c.tx+c.ty*N,inter=needLock(c.tx,c.ty),sp0=Math.max(0.08,0.5-half-0.05);
+  let blocked=false;
+  if(inter&&!gh&&c.hold!==Q){
+   const owner=locks.get(Q);
+   if(c.p>=sp0-0.12&&(owner===undefined||owner===c.id)){
+    const nl=edges.get(ek(c.tx,c.ty,c.nx,c.ny));
+    let room=true;
+    if(nl)for(const o of nl)if(o!==c&&o.p<half+(LEN[o.type]||.34)/2+0.12)room=false;
+    if(room){locks.set(Q,c.id);c.hold=Q}
+   }
+   if(c.hold!==Q){target=Math.min(target,Math.max(0,sp0-c.p)*3.2);blocked=true}
+  }
+  if(c.turn&&c.p>0.25&&c.p<0.8)target=Math.min(target,c.sp*0.7);
+  if(target<c.v)c.v=Math.max(target,c.v-7*dt);else c.v=Math.min(target,c.v+2.2*dt);
+  let np=c.p+c.v*dt;
+  if(!gh){
+   if(lead)np=Math.min(np,Math.max(c.p,c.p+gap-need));
+   if(inter&&c.hold!==Q)np=Math.min(np,Math.max(c.p,sp0));
+  }
+  c.p=np;
+  const waiting=!gh&&c.v<0.05&&((lead&&gap-need<0.05)||blocked);
+  if(waiting){c.stuck+=dt;c.wait+=dt}else{c.stuck=0;c.wait=0}
+  if(c.stuck>7){c.ghost=3;c.stuck=0;c.wait=0}
+  if(c.p>=1){
+   c.p-=1;c.pd=dirName(c.tx-c.x,c.ty-c.y);
+   c.x=c.tx;c.y=c.ty;c.tx=c.nx;c.ty=c.ny;pickNext(c);
+  }
+  const own=c.x+c.y*N;
+  if(c.hold>=0){
+   if(c.hold===own&&c.p>0.5+half+0.03){locks.delete(c.hold);c.hold=-1}
+   else if(c.hold!==own&&c.hold!==c.tx+c.ty*N){locks.delete(c.hold);c.hold=-1}
+  }
+ }
+}
+function drawCar(c){
+ const dn=dirName(c.tx-c.x,c.ty-c.y),sp=STYLE.car(c.type,c.col,dn);
+ const d=0.12,of=n=>n==='SE'?[0,d]:n==='NW'?[0,-d]:n==='SW'?[-d,0]:[d,0];
+ const a=of(c.pd||dn),b=of(dn),t=Math.min(1,c.p*2);
+ const fx=c.x+(c.tx-c.x)*c.p+a[0]+(b[0]-a[0])*t,fy=c.y+(c.ty-c.y)*c.p+a[1]+(b[1]-a[1])*t;
+ const z=zAt(c.x,c.y)+(zAt(c.tx,c.ty)-zAt(c.x,c.y))*c.p;
+ const sx=(fx-fy)*66,cy=(fx+fy)*33+33-z;
+ ctx.drawImage(sp.c,0,0,sp.c.width,sp.c.height,sx+sp.ox,cy+sp.oy,sp.w,sp.h);
+}
+ 
 start();
 </script></body></html>
